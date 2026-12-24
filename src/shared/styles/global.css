@@ -1,0 +1,162 @@
+/* Global Design Tokens for LifeHub
+ * Plain CSS Variables make theming (Light/Dark) instant, fast, and easy to read.
+ */
+
+:root {
+  color-scheme: light;
+
+  /* Brand Palette — Calm Teal (focused, trustworthy, not flashy) */
+  --color-brand: #0f766e;
+  --color-brand-hover: #115e59;
+  --color-brand-soft: #ccfbf1;
+  --color-brand-soft-text: #115e59;
+
+  /* Surfaces */
+  --color-bg: #f6f7f8;
+  --color-surface: #ffffff;
+  --color-surface-elevated: #ffffff;
+  --color-surface-muted: #eef1f3;
+
+  /* Borders */
+  --color-border: #dde3e7;
+  --color-border-strong: #c5cfd6;
+
+  /* Text */
+  --color-text: #132026;
+  --color-text-muted: #52626d;
+  --color-text-subtle: #6e7f8a;
+  --color-text-on-brand: #ffffff;
+
+  /* Status Colors */
+  --color-success: #15803d;
+  --color-success-soft: #dcfce7;
+  --color-warning: #b45309;
+  --color-warning-soft: #fef3c7;
+  --color-info: #0369a1;
+  --color-info-soft: #e0f2fe;
+  --color-danger: #b91c1c;
+  --color-danger-soft: #fee2e2;
+
+  /* Typography */
+  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Spacing scale */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+
+  /* Radii */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 18px;
+  --radius-full: 9999px;
+
+  /* Shadows */
+  --shadow-sm: 0 1px 2px rgba(19, 32, 38, 0.05);
+  --shadow-md: 0 8px 24px rgba(19, 32, 38, 0.08);
+
+  /* Layout measurements */
+  --sidebar-width: 248px;
+  --topbar-height: 60px;
+  --bottomnav-height: 68px;
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+
+  --color-brand: #2dd4bf;
+  --color-brand-hover: #5eead4;
+  --color-brand-soft: rgba(45, 212, 191, 0.14);
+  --color-brand-soft-text: #5eead4;
+
+  --color-bg: #0c1215;
+  --color-surface: #131c21;
+  --color-surface-elevated: #182329;
+  --color-surface-muted: #1b272e;
+
+  --color-border: #25333b;
+  --color-border-strong: #32444f;
+
+  --color-text: #edf2f4;
+  --color-text-muted: #9fb0ba;
+  --color-text-subtle: #7c909c;
+  --color-text-on-brand: #052e2b;
+
+  --color-success: #4ade80;
+  --color-success-soft: rgba(74, 222, 128, 0.14);
+  --color-warning: #fbbf24;
+  --color-warning-soft: rgba(251, 191, 36, 0.14);
+  --color-info: #38bdf8;
+  --color-info-soft: rgba(56, 189, 248, 0.14);
+  --color-danger: #f87171;
+  --color-danger-soft: rgba(248, 113, 113, 0.14);
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-md: 0 10px 28px rgba(0, 0, 0, 0.45);
+}
+
+/* Base Reset */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: var(--font-sans);
+  background-color: var(--color-bg);
+  color: var(--color-text);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+
+h1,
+h2,
+h3,
+h4,
+p {
+  margin: 0;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
