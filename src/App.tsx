@@ -10,7 +10,7 @@ import { SettingsPage } from './features/settings/SettingsPage';
 
 // Lazy-loaded feature modules: only downloaded when opened.
 const HabitsPage = lazy(() => import('./features/habits/HabitsPage'));
-const QrStudioPage = lazy(() => import('./features/qr-studio/QrStudioPage'));
+const CuriosityLabPage = lazy(() => import('./features/curiosity/CuriosityLabPage'));
 const RebootPage = lazy(() => import('./features/reboot/RebootPage'));
 const DocumentReaderPage = lazy(() => import('./features/document-reader/DocumentReaderPage'));
 const DropPage = lazy(() => import('./features/drop/DropPage'));
@@ -38,7 +38,7 @@ export function App() {
                 <Route path="/reader" element={<DocumentReaderPage />} />
                 <Route path="/drop" element={<DropPage />} />
                 <Route path="/library" element={<LibraryPage />} />
-                <Route path="/qr-studio" element={<QrStudioPage />} />
+                <Route path="/curiosity" element={<CuriosityLabPage />} />
                 <Route path="/roadmap" element={<RoadmapPage />} />
                 <Route path="/settings" element={<SettingsPage />} />
                 <Route path="*" element={<NotFoundPage />} />
