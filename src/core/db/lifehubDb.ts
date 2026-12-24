@@ -94,6 +94,13 @@ export interface SavedArticleRecord {
   savedAt: string;
 }
 
+export interface BookQuote {
+  id: string;
+  page: number;
+  text: string;
+  createdAt: string;
+}
+
 export interface SavedBookRecord {
   id: string;
   gutenbergId: number;
@@ -106,6 +113,8 @@ export interface SavedBookRecord {
   textContent?: string;
   textBytes?: number;
   currentPage?: number;
+  bookmarks?: number[];
+  quotes?: BookQuote[];
   finished?: boolean;
   notes?: string;
   savedAt: string;

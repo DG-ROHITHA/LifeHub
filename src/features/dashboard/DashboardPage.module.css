@@ -7,31 +7,34 @@
 .hero {
   padding: var(--space-6);
   border-radius: var(--radius-lg);
-  background: linear-gradient(135deg, var(--color-surface) 0%, var(--color-surface-muted) 100%);
-  border: 1px solid var(--color-border);
-  box-shadow: var(--shadow-sm);
+  background: linear-gradient(135deg, var(--color-brand) 0%, var(--accent-lavender) 100%);
+  color: #ffffff;
+  box-shadow: var(--shadow-md);
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-2);
 }
 
 .dateLabel {
-  font-size: 0.85rem;
-  font-weight: 500;
-  color: var(--color-brand);
+  font-size: 0.82rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: rgba(255, 255, 255, 0.85);
 }
 
 .greeting {
-  font-size: clamp(1.5rem, 3vw, 2rem);
+  font-size: clamp(1.45rem, 3vw, 1.95rem);
   font-weight: 700;
   letter-spacing: -0.02em;
   line-height: 1.2;
+  color: #ffffff;
 }
 
 .subtitle {
   max-width: 62ch;
-  font-size: 0.96rem;
-  color: var(--color-text-muted);
+  font-size: 0.94rem;
+  color: rgba(255, 255, 255, 0.9);
 }
 
 .statsGrid {

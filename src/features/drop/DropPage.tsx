@@ -61,11 +61,11 @@ export function DropPage() {
   // PeerJS refs
   const peerRef = useRef<Peer | null>(null);
   const connRef = useRef<DataConnection | null>(null);
-  const qrCanvasRef = useRef<HTMLCanvasElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Pairing & Transfer state
   const [pinCode, setPinCode] = useState('');
+  const [qrDataUrl, setQrDataUrl] = useState('');
   const [targetPin, setTargetPin] = useState('');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [grabbed, setGrabbed] = useState(false);
@@ -102,23 +102,27 @@ export function DropPage() {
     };
   }, []);
 
-  // Draw crisp, tiny QR code for the 6-digit PIN (always scans effortlessly!)
+  // Draw crisp, high-contrast PNG QR image for the 6-digit PIN
   useEffect(() => {
-    const canvas = qrCanvasRef.current;
-    if (!canvas || !pinCode) return;
-    QRCode.toCanvas(
-      canvas,
-      pinCode,
-      {
-        width: 220,
-        margin: 4,
-        errorCorrectionLevel: 'M',
-        color: { dark: '#000000', light: '#ffffff' },
-      },
-      () => {
-        // Ignore non-fatal canvas draw issues
-      },
-    );
+    if (!pinCode) {
+      return;
+    }
+    let cancelled = false;
+    QRCode.toDataURL(pinCode, {
+      width: 260,
+      margin: 4,
+      errorCorrectionLevel: 'M',
+      color: { dark: '#000000', light: '#ffffff' },
+    })
+      .then((url) => {
+        if (!cancelled) setQrDataUrl(url);
+      })
+      .catch(() => {
+        if (!cancelled) setQrDataUrl('');
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [pinCode]);
 
   const sendFileInChunks = useCallback(async (file: File) => {
@@ -255,6 +259,7 @@ export function DropPage() {
     setIncomingGrab(null);
     setScannerOpen(false);
     setPinCode('');
+    setQrDataUrl('');
     setTargetPin('');
     setSelectedFile(null);
     setStatusText('Ready to pair');
@@ -272,6 +277,12 @@ export function DropPage() {
 
     const peer = new Peer(`${PEER_PREFIX}${nextPin}`, {
       debug: 0,
+      config: {
+        iceServers: [
+          { urls: 'stun:stun.l.google.com:19302' },
+          { urls: 'stun:stun1.l.google.com:19302' },
+        ],
+      },
     });
     peerRef.current = peer;
 
@@ -305,7 +316,15 @@ export function DropPage() {
     setTargetPin(cleanPin);
     setStatusText(`Connecting to ${cleanPin}...`);
 
-    const peer = new Peer({ debug: 0 });
+    const peer = new Peer({
+      debug: 0,
+      config: {
+        iceServers: [
+          { urls: 'stun:stun.l.google.com:19302' },
+          { urls: 'stun:stun1.l.google.com:19302' },
+        ],
+      },
+    });
     peerRef.current = peer;
 
     peer.on('open', () => {
@@ -450,16 +469,18 @@ export function DropPage() {
               {pinCode && (
                 <div className={styles.qrWrap}>
                   <div className={styles.qrBox}>
-                    <canvas
-                      ref={qrCanvasRef}
-                      aria-label="6-digit pairing QR code"
-                      style={{
-                        width: '220px',
-                        height: '220px',
-                        display: 'block',
-                        imageRendering: 'pixelated',
-                      }}
-                    />
+                    {qrDataUrl && (
+                      <img
+                        src={qrDataUrl}
+                        alt={`Pairing QR for ${pinCode}`}
+                        style={{
+                          width: '220px',
+                          height: '220px',
+                          display: 'block',
+                          imageRendering: 'pixelated',
+                        }}
+                      />
+                    )}
                   </div>
                   <div style={{ flex: 1, minWidth: '200px', display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
                     <span className={styles.hint}>

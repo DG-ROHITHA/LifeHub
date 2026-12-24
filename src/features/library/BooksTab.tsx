@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import {
   Bookmark,
   BookOpen,
@@ -8,16 +8,19 @@ import {
   Download,
   ExternalLink,
   HardDrive,
+  Quote,
   Search,
   Square,
   Trash2,
+  Upload,
   Volume2,
   X,
 } from 'lucide-react';
-import { db, type SavedBookRecord } from '../../core/db/lifehubDb';
+import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+import { db, type BookQuote, type SavedBookRecord } from '../../core/db/lifehubDb';
 import { createId } from '../../core/utils/id';
 import { safeExternalHref } from '../../core/security/sanitize';
-import { formatBytes } from '../../core/validation/fileValidation';
+import { formatBytes, sanitizeFileName, validateFile } from '../../core/validation/fileValidation';
 import { StatusBadge } from '../../shared/components/StatusBadge';
 import {
   estimateTextBytes,
@@ -49,10 +52,12 @@ function readAutoFree(): boolean {
 }
 
 export function BooksTab() {
+  const uploadRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<BookSearchItem[]>([]);
   const [shelf, setShelf] = useState<SavedBookRecord[]>([]);
   const [loading, setLoading] = useState(false);
+  const [importingBook, setImportingBook] = useState(false);
   const [downloadingId, setDownloadingId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -64,6 +69,8 @@ export function BooksTab() {
   const [fontSize, setFontSize] = useState(17);
   const [serifFont, setSerifFont] = useState(true);
   const [speaking, setSpeaking] = useState(false);
+  const [quoteDraft, setQuoteDraft] = useState('');
+  const [showQuotesPanel, setShowQuotesPanel] = useState(false);
 
   const loadShelf = useCallback(async () => {
     const rows = await db.savedBooks.orderBy('savedAt').reverse().toArray();
@@ -125,7 +132,6 @@ export function BooksTab() {
       // Fall through to Open Library fallback
     }
 
-    // Fallback to Open Library if Gutendex returns empty or fails
     try {
       const olQuery = trimmed || 'classic literature';
       const res = await fetch(
@@ -157,7 +163,7 @@ export function BooksTab() {
         setError('No books matched that search. Try a broader title or author.');
       }
     } catch {
-      setError('Could not reach book catalogs right now (check your internet). Saved offline books still work!');
+      setError('Could not reach online catalogs (check internet). Your uploaded & downloaded books work 100% offline!');
     } finally {
       setLoading(false);
     }
@@ -199,6 +205,83 @@ export function BooksTab() {
     }
   };
 
+  const handleUploadBook = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+
+    setError(null);
+    setNotice(null);
+
+    const check = validateFile(file, {
+      allowedExtensions: ['.pdf', '.txt', '.md'],
+      maxBytes: 40 * 1024 * 1024,
+    });
+    if (!check.valid) {
+      setError(check.error ?? 'Unsupported book file. Upload a PDF, TXT, or MD file.');
+      return;
+    }
+
+    setImportingBook(true);
+    try {
+      let extractedText = '';
+      if (check.extension === '.pdf') {
+        const pdfjs = await import('pdfjs-dist');
+        pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
+        const buffer = await file.arrayBuffer();
+        const doc = await pdfjs.getDocument({ data: buffer }).promise;
+        const maxPages = Math.min(doc.numPages, 400);
+        const chunks: string[] = [];
+        for (let p = 1; p <= maxPages; p += 1) {
+          const page = await doc.getPage(p);
+          const tc = await page.getTextContent();
+          const line = (tc.items as Array<{ str?: string; hasEOL?: boolean }>)
+            .map((it) => (it.str ?? '') + (it.hasEOL ? '\n' : ' '))
+            .join('');
+          if (line.trim()) chunks.push(line.trim());
+        }
+        await (doc as unknown as { destroy?: () => Promise<void> }).destroy?.();
+        extractedText = trimGutenbergBoilerplate(chunks.join('\n\n'));
+      } else {
+        extractedText = trimGutenbergBoilerplate(await file.text());
+      }
+
+      if (!extractedText) {
+        setError(
+          'This PDF appears to be scanned images with no selectable text. Open it in Doc Reader instead!',
+        );
+        return;
+      }
+
+      const cleanTitle = sanitizeFileName(file.name).replace(/\.(pdf|txt|md)$/i, '');
+      const bytes = estimateTextBytes(extractedText);
+      const record: SavedBookRecord = {
+        id: createId(),
+        gutenbergId: 0,
+        title: cleanTitle,
+        authors: ['Personal Upload'],
+        subjects: ['My Library'],
+        textContent: extractedText,
+        textBytes: bytes,
+        currentPage: 0,
+        bookmarks: [],
+        quotes: [],
+        finished: false,
+        savedAt: new Date().toISOString(),
+      };
+
+      await db.savedBooks.add(record);
+      await loadShelf();
+      setNotice(`Imported "${cleanTitle}" (${formatBytes(bytes)}) — ready for offline reading!`);
+      setReadingBook(record);
+      setPageIndex(0);
+    } catch {
+      setError('Could not import this book file. Make sure the PDF is not password-protected.');
+    } finally {
+      setImportingBook(false);
+    }
+  };
+
   const handleSearch = (event: FormEvent) => {
     event.preventDefault();
     void searchCatalog(query);
@@ -220,6 +303,8 @@ export function BooksTab() {
       ...(book.readUrl ? { readUrl: book.readUrl } : {}),
       ...(book.textUrl ? { textUrl: book.textUrl } : {}),
       currentPage: 0,
+      bookmarks: [],
+      quotes: [],
       finished: false,
       savedAt: new Date().toISOString(),
     };
@@ -230,7 +315,7 @@ export function BooksTab() {
 
   const handleDownloadOffline = async (target: SavedBookRecord) => {
     if (target.gutenbergId <= 0) {
-      setNotice(`"${target.title}" is an Open Library entry — tap Read Online to borrow/view it.`);
+      setNotice(`"${target.title}" is an Open Library entry — tap Open to view it online.`);
       return;
     }
 
@@ -262,9 +347,7 @@ export function BooksTab() {
     setDownloadingId(null);
 
     if (!downloadedText) {
-      setError(
-        `Direct download failed for "${target.title}". Tap "Read Online" to open it in your browser.`,
-      );
+      setError(`Direct download failed for "${target.title}". Tap Open to view it in your browser.`);
       return;
     }
 
@@ -288,6 +371,7 @@ export function BooksTab() {
 
   const handleOpenReader = (book: SavedBookRecord) => {
     stopSpeech();
+    setShowQuotesPanel(false);
     setReadingBook(book);
     setPageIndex(book.currentPage ?? 0);
   };
@@ -300,6 +384,45 @@ export function BooksTab() {
       await db.savedBooks.update(readingBook.id, { currentPage: clamped });
       setReadingBook({ ...readingBook, currentPage: clamped });
     }
+  };
+
+  const handleToggleBookmark = async () => {
+    if (!readingBook) return;
+    const current = readingBook.bookmarks ?? [];
+    const next = current.includes(pageIndex)
+      ? current.filter((p) => p !== pageIndex)
+      : [...current, pageIndex].sort((a, b) => a - b);
+
+    await db.savedBooks.update(readingBook.id, { bookmarks: next });
+    setReadingBook({ ...readingBook, bookmarks: next });
+    await loadShelf();
+  };
+
+  const handleSaveQuote = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!readingBook) return;
+    const text = quoteDraft.trim();
+    if (!text) return;
+
+    const newQuote: BookQuote = {
+      id: createId(),
+      page: pageIndex + 1,
+      text,
+      createdAt: new Date().toISOString(),
+    };
+    const nextQuotes = [newQuote, ...(readingBook.quotes ?? [])];
+    await db.savedBooks.update(readingBook.id, { quotes: nextQuotes });
+    setReadingBook({ ...readingBook, quotes: nextQuotes });
+    setQuoteDraft('');
+    await loadShelf();
+  };
+
+  const handleDeleteQuote = async (quoteId: string) => {
+    if (!readingBook) return;
+    const nextQuotes = (readingBook.quotes ?? []).filter((q) => q.id !== quoteId);
+    await db.savedBooks.update(readingBook.id, { quotes: nextQuotes });
+    setReadingBook({ ...readingBook, quotes: nextQuotes });
+    await loadShelf();
   };
 
   const handleFreeBookSpace = async (book: SavedBookRecord) => {
@@ -362,6 +485,7 @@ export function BooksTab() {
 
   const savedByTitle = new Map(shelf.map((b) => [b.title, b]));
   const progressPct = pages.length > 0 ? Math.round(((pageIndex + 1) / pages.length) * 100) : 0;
+  const isBookmarked = readingBook ? (readingBook.bookmarks ?? []).includes(pageIndex) : false;
 
   return (
     <div className={styles.stack}>
@@ -399,7 +523,7 @@ export function BooksTab() {
               style={{
                 width: `${progressPct}%`,
                 height: '100%',
-                backgroundColor: 'var(--accent-honey)',
+                backgroundColor: 'var(--color-brand)',
               }}
             />
           </div>
@@ -420,6 +544,22 @@ export function BooksTab() {
             </div>
 
             <div className={styles.buttonRow}>
+              <button
+                type="button"
+                className={isBookmarked ? styles.primaryBtn : styles.secondaryBtn}
+                onClick={() => void handleToggleBookmark()}
+              >
+                <Bookmark size={14} aria-hidden="true" />
+                {isBookmarked ? 'Bookmarked' : 'Bookmark'}
+              </button>
+              <button
+                type="button"
+                className={showQuotesPanel ? styles.primaryBtn : styles.secondaryBtn}
+                onClick={() => setShowQuotesPanel((s) => !s)}
+              >
+                <Quote size={14} aria-hidden="true" />
+                Quotes ({(readingBook.quotes ?? []).length})
+              </button>
               <button type="button" className={styles.secondaryBtn} style={{ padding: '0.3rem 0.6rem' }} onClick={() => setSerifFont((s) => !s)}>
                 {serifFont ? 'Sans' : 'Serif'}
               </button>
@@ -435,6 +575,82 @@ export function BooksTab() {
               </button>
             </div>
           </div>
+
+          {(readingBook.bookmarks ?? []).length > 0 && (
+            <div className={styles.buttonRow}>
+              <span className={styles.hint}>Bookmarks:</span>
+              {(readingBook.bookmarks ?? []).map((bmPage) => (
+                <button
+                  key={bmPage}
+                  type="button"
+                  className={styles.secondaryBtn}
+                  style={{ padding: '0.2rem 0.55rem', fontSize: '0.78rem' }}
+                  onClick={() => void handlePageChange(bmPage)}
+                >
+                  p.{bmPage + 1}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {showQuotesPanel && (
+            <div className={styles.card} style={{ padding: 'var(--space-4)' }}>
+              <strong>Save a Quote or Note from Page {pageIndex + 1}</strong>
+              <form className={styles.buttonRow} onSubmit={(e) => void handleSaveQuote(e)}>
+                <input
+                  type="text"
+                  className={styles.input}
+                  style={{ flex: 1, minWidth: '180px' }}
+                  placeholder="Paste or type a favorite line from this page..."
+                  value={quoteDraft}
+                  onChange={(e) => setQuoteDraft(e.target.value)}
+                />
+                <button type="submit" className={styles.primaryBtn}>
+                  Save Quote
+                </button>
+              </form>
+
+              {(readingBook.quotes ?? []).length > 0 && (
+                <div className={styles.stack}>
+                  {(readingBook.quotes ?? []).map((q) => (
+                    <div
+                      key={q.id}
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        gap: '0.5rem',
+                        padding: '0.5rem 0.75rem',
+                        borderLeft: '3px solid var(--color-brand)',
+                        backgroundColor: 'var(--color-surface)',
+                        borderRadius: '6px',
+                      }}
+                    >
+                      <div>
+                        <p style={{ fontStyle: 'italic', fontSize: '0.9rem' }}>&ldquo;{q.text}&rdquo;</p>
+                        <button
+                          type="button"
+                          className={styles.hint}
+                          style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', textDecoration: 'underline' }}
+                          onClick={() => void handlePageChange(q.page - 1)}
+                        >
+                          Jump to Page {q.page}
+                        </button>
+                      </div>
+                      <button
+                        type="button"
+                        className={styles.secondaryBtn}
+                        style={{ padding: '0.25rem 0.45rem' }}
+                        onClick={() => void handleDeleteQuote(q.id)}
+                      >
+                        <Trash2 size={13} aria-hidden="true" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
 
           <div
             className={styles.readerContent}
@@ -456,32 +672,50 @@ export function BooksTab() {
 
       <form className={styles.card} onSubmit={handleSearch}>
         <div className={styles.buttonRow} style={{ justifyContent: 'space-between' }}>
-          <h3 className={styles.cardTitle}>Free Books &amp; Offline Reader</h3>
+          <h3 className={styles.cardTitle}>Books &amp; Offline E-Reader</h3>
           <StatusBadge tone="info">
             <HardDrive size={12} aria-hidden="true" />
             Offline: {formatBytes(totalOfflineBytes)}
           </StatusBadge>
         </div>
 
-        <label className={styles.hint} style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', cursor: 'pointer' }}>
+        <div className={styles.buttonRow}>
+          <button
+            type="button"
+            className={styles.primaryBtn}
+            disabled={importingBook}
+            onClick={() => uploadRef.current?.click()}
+          >
+            <Upload size={15} aria-hidden="true" />
+            {importingBook ? 'Importing Book...' : 'Upload PDF / TXT Book'}
+          </button>
           <input
-            type="checkbox"
-            checked={autoFree}
-            onChange={(e) => handleToggleAutoFree(e.target.checked)}
+            ref={uploadRef}
+            type="file"
+            accept=".pdf,.txt,.md"
+            style={{ display: 'none' }}
+            onChange={(e) => void handleUploadBook(e)}
           />
-          Auto-free book storage when I mark a book Finished
-        </label>
+          <label className={styles.hint} style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', cursor: 'pointer' }}>
+            <input
+              type="checkbox"
+              checked={autoFree}
+              onChange={(e) => handleToggleAutoFree(e.target.checked)}
+            />
+            Auto-free space on Finish
+          </label>
+        </div>
 
         <div className={styles.buttonRow}>
           <input
             type="search"
             className={styles.input}
             style={{ flex: 1, minWidth: '200px' }}
-            placeholder="Search any book, author, or topic (e.g. Sherlock, physics, Austen)..."
+            placeholder="Search online classics (e.g. Sherlock, physics, Austen)..."
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
-          <button type="submit" className={styles.primaryBtn} disabled={loading}>
+          <button type="submit" className={styles.secondaryBtn} disabled={loading}>
             <Search size={15} aria-hidden="true" />
             {loading ? 'Searching...' : 'Search'}
           </button>
@@ -490,6 +724,74 @@ export function BooksTab() {
         {error && <p className={`${styles.alert} ${styles.alertWarning}`} role="alert">{error}</p>}
         {notice && <p className={styles.alert} style={{ backgroundColor: 'var(--color-success-soft)', color: 'var(--color-success)' }} role="status">{notice}</p>}
       </form>
+
+      <section className={styles.stack} aria-label="My bookshelf">
+        <strong>My Bookshelf ({shelf.length})</strong>
+        {shelf.length === 0 ? (
+          <div className={styles.emptyState}>
+            <strong>No books on your shelf yet</strong>
+            <p>Upload your own PDF/TXT book above, or download a classic below for offline reading with bookmarks &amp; quotes.</p>
+          </div>
+        ) : (
+          <div className={styles.grid}>
+            {shelf.map((book) => (
+              <article key={book.id} className={styles.bookCard}>
+                {book.coverUrl && <img src={book.coverUrl} alt="" className={styles.bookCover} loading="lazy" />}
+                <div className={styles.bookInfo}>
+                  <strong>{book.title}</strong>
+                  <span className={styles.hint}>{book.authors.join(', ') || 'Unknown author'}</span>
+                  <div className={styles.metaRow}>
+                    {book.textContent ? (
+                      <StatusBadge tone="success">{formatBytes(book.textBytes ?? 0)} offline</StatusBadge>
+                    ) : (
+                      <StatusBadge tone="neutral">Bookmark</StatusBadge>
+                    )}
+                    {(book.quotes ?? []).length > 0 && (
+                      <StatusBadge tone="info">{(book.quotes ?? []).length} quotes</StatusBadge>
+                    )}
+                    {book.finished && <StatusBadge tone="brand">Finished</StatusBadge>}
+                  </div>
+                  <div className={styles.buttonRow} style={{ marginTop: 'auto' }}>
+                    {book.textContent ? (
+                      <>
+                        <button type="button" className={styles.primaryBtn} onClick={() => handleOpenReader(book)}>
+                          <BookOpen size={14} aria-hidden="true" />
+                          Read
+                        </button>
+                        <button type="button" className={styles.secondaryBtn} onClick={() => void handleMarkFinished(book)}>
+                          <Check size={14} aria-hidden="true" />
+                          Finish
+                        </button>
+                        <button type="button" className={styles.secondaryBtn} onClick={() => void handleFreeBookSpace(book)}>
+                          Free
+                        </button>
+                      </>
+                    ) : book.gutenbergId > 0 ? (
+                      <button
+                        type="button"
+                        className={styles.secondaryBtn}
+                        disabled={downloadingId === book.gutenbergId}
+                        onClick={() => void handleDownloadOffline(book)}
+                      >
+                        <Download size={14} aria-hidden="true" />
+                        Download
+                      </button>
+                    ) : null}
+                    {book.readUrl && (
+                      <a href={book.readUrl} target="_blank" rel="noopener noreferrer" className={styles.secondaryBtn}>
+                        <ExternalLink size={13} aria-hidden="true" />
+                      </a>
+                    )}
+                    <button type="button" className={styles.secondaryBtn} aria-label={`Remove "${book.title}"`} onClick={() => void handleRemoveBook(book.id)}>
+                      <Trash2 size={14} aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
 
       {results.length > 0 && (
         <section className={styles.stack} aria-label="Book catalog">
@@ -548,71 +850,6 @@ export function BooksTab() {
           </div>
         </section>
       )}
-
-      <section className={styles.stack} aria-label="My bookshelf">
-        <strong>My Bookshelf ({shelf.length})</strong>
-        {shelf.length === 0 ? (
-          <div className={styles.emptyState}>
-            <strong>No books on your shelf yet</strong>
-            <p>Tap Download on any classic above to read it offline with smooth pages &amp; audio.</p>
-          </div>
-        ) : (
-          <div className={styles.grid}>
-            {shelf.map((book) => (
-              <article key={book.id} className={styles.bookCard}>
-                {book.coverUrl && <img src={book.coverUrl} alt="" className={styles.bookCover} loading="lazy" />}
-                <div className={styles.bookInfo}>
-                  <strong>{book.title}</strong>
-                  <span className={styles.hint}>{book.authors.join(', ') || 'Unknown author'}</span>
-                  <div className={styles.metaRow}>
-                    {book.textContent ? (
-                      <StatusBadge tone="success">{formatBytes(book.textBytes ?? 0)} offline</StatusBadge>
-                    ) : (
-                      <StatusBadge tone="neutral">Bookmark</StatusBadge>
-                    )}
-                    {book.finished && <StatusBadge tone="brand">Finished</StatusBadge>}
-                  </div>
-                  <div className={styles.buttonRow} style={{ marginTop: 'auto' }}>
-                    {book.textContent ? (
-                      <>
-                        <button type="button" className={styles.primaryBtn} onClick={() => handleOpenReader(book)}>
-                          <BookOpen size={14} aria-hidden="true" />
-                          Read
-                        </button>
-                        <button type="button" className={styles.secondaryBtn} onClick={() => void handleMarkFinished(book)}>
-                          <Check size={14} aria-hidden="true" />
-                          Finish
-                        </button>
-                        <button type="button" className={styles.secondaryBtn} onClick={() => void handleFreeBookSpace(book)}>
-                          Free
-                        </button>
-                      </>
-                    ) : book.gutenbergId > 0 ? (
-                      <button
-                        type="button"
-                        className={styles.secondaryBtn}
-                        disabled={downloadingId === book.gutenbergId}
-                        onClick={() => void handleDownloadOffline(book)}
-                      >
-                        <Download size={14} aria-hidden="true" />
-                        Download
-                      </button>
-                    ) : null}
-                    {book.readUrl && (
-                      <a href={book.readUrl} target="_blank" rel="noopener noreferrer" className={styles.secondaryBtn}>
-                        <ExternalLink size={13} aria-hidden="true" />
-                      </a>
-                    )}
-                    <button type="button" className={styles.secondaryBtn} aria-label={`Remove "${book.title}"`} onClick={() => void handleRemoveBook(book.id)}>
-                      <Trash2 size={14} aria-hidden="true" />
-                    </button>
-                  </div>
-                </div>
-              </article>
-            ))}
-          </div>
-        )}
-      </section>
     </div>
   );
 }

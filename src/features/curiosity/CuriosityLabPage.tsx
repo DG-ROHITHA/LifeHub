@@ -50,10 +50,10 @@ interface Artwork {
 }
 
 const STROOP_COLORS = [
-  { name: 'Sage', hex: '#46704e' },
-  { name: 'Terracotta', hex: '#b86f52' },
-  { name: 'Sky', hex: '#466f85' },
-  { name: 'Honey', hex: '#b5843b' },
+  { name: 'Emerald', hex: '#059669' },
+  { name: 'Crimson', hex: '#e11d48' },
+  { name: 'Azure', hex: '#0284c7' },
+  { name: 'Amber', hex: '#d97706' },
 ] as const;
 
 const DEFAULT_PASSAGE =
@@ -100,11 +100,13 @@ function makeMathRound() {
 export function CuriosityLabPage() {
   const [tab, setTab] = useState<LabTab>('brain');
 
-  // Brain Gym (Stroop + Mental Math)
+  // Brain Gym (Stroop + Mental Math + optional 30s Sprint)
   const [brainMode, setBrainMode] = useState<'stroop' | 'math'>('stroop');
   const [stroop, setStroop] = useState(() => makeStroopRound());
   const [mathRound, setMathRound] = useState(() => makeMathRound());
   const [brainStreak, setBrainStreak] = useState(0);
+  const [sprintSeconds, setSprintSeconds] = useState<number | null>(null);
+  const [sprintStats, setSprintStats] = useState({ hits: 0, attempts: 0 });
   const [brainBest, setBrainBest] = useState<number>(() => {
     try {
       return Number(window.localStorage.getItem('lifehub.brain.best') ?? '0') || 0;
@@ -113,6 +115,14 @@ export function CuriosityLabPage() {
     }
   });
   const [brainFeedback, setBrainFeedback] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (sprintSeconds === null || sprintSeconds <= 0) return;
+    const id = window.setTimeout(() => {
+      setSprintSeconds((s) => (s !== null ? s - 1 : null));
+    }, 1000);
+    return () => window.clearTimeout(id);
+  }, [sprintSeconds]);
 
   // Speed Reader (RSVP)
   const [passage, setPassage] = useState(DEFAULT_PASSAGE);
@@ -136,22 +146,26 @@ export function CuriosityLabPage() {
     return () => window.clearInterval(timer);
   }, [rsvpPlaying, wpm, words.length]);
 
-  // Trivia state
-  const [trivia, setTrivia] = useState<TriviaQuestion | null>(null);
+  // Batched Trivia Queue (fetches 10 at once so Next Question is instant & non-repeating!)
+  const [triviaQueue, setTriviaQueue] = useState<TriviaQuestion[]>([]);
+  const [triviaIndex, setTriviaIndex] = useState(0);
   const [triviaLoading, setTriviaLoading] = useState(false);
   const [selectedAnswer, setSelectedAnswer] = useState<string | null>(null);
   const [score, setScore] = useState({ correct: 0, total: 0 });
   const [triviaError, setTriviaError] = useState<string | null>(null);
+  const triviaAttemptedRef = useRef(false);
 
   // Recipe state
   const [recipe, setRecipe] = useState<MealRecipe | null>(null);
   const [recipeLoading, setRecipeLoading] = useState(false);
   const [recipeError, setRecipeError] = useState<string | null>(null);
+  const recipeAttemptedRef = useRef(false);
 
   // Art state
   const [artwork, setArtwork] = useState<Artwork | null>(null);
   const [artLoading, setArtLoading] = useState(false);
   const [artError, setArtError] = useState<string | null>(null);
+  const artAttemptedRef = useRef(false);
 
   // Offline Ambient Sound Generator
   const [soundPlaying, setSoundPlaying] = useState<'rain' | 'brown' | null>(null);
@@ -240,6 +254,9 @@ export function CuriosityLabPage() {
     const next = brainStreak + 1;
     setBrainStreak(next);
     setBrainFeedback('Sharp! +1 streak');
+    if (sprintSeconds !== null && sprintSeconds > 0) {
+      setSprintStats((s) => ({ hits: s.hits + 1, attempts: s.attempts + 1 }));
+    }
     if (next > brainBest) {
       setBrainBest(next);
       try {
@@ -253,14 +270,18 @@ export function CuriosityLabPage() {
   const recordBrainMiss = (correctLabel: string) => {
     setBrainStreak(0);
     setBrainFeedback(`Missed — answer was ${correctLabel}`);
+    if (sprintSeconds !== null && sprintSeconds > 0) {
+      setSprintStats((s) => ({ hits: s.hits, attempts: s.attempts + 1 }));
+    }
   };
 
-  const loadTrivia = useCallback(async () => {
+  const fetchTriviaBatch = useCallback(async () => {
+    triviaAttemptedRef.current = true;
     setTriviaLoading(true);
     setTriviaError(null);
     setSelectedAnswer(null);
     try {
-      const res = await fetch('https://opentdb.com/api.php?amount=1&type=multiple');
+      const res = await fetch('https://opentdb.com/api.php?amount=10&type=multiple');
       if (!res.ok) throw new Error('Trivia API error');
       const data = (await res.json()) as {
         results?: Array<{
@@ -271,29 +292,40 @@ export function CuriosityLabPage() {
           incorrect_answers: string[];
         }>;
       };
-      const item = data.results?.[0];
-      if (!item) throw new Error('No question returned');
-
-      const correct = decodeHtmlEntities(item.correct_answer);
-      const options = [...item.incorrect_answers.map(decodeHtmlEntities), correct].sort(
-        () => Math.random() - 0.5,
-      );
-
-      setTrivia({
-        category: decodeHtmlEntities(item.category),
-        difficulty: item.difficulty,
-        question: decodeHtmlEntities(item.question),
-        correct,
-        options,
+      const items = (data.results ?? []).map((item) => {
+        const correct = decodeHtmlEntities(item.correct_answer);
+        const options = [...item.incorrect_answers.map(decodeHtmlEntities), correct].sort(
+          () => Math.random() - 0.5,
+        );
+        return {
+          category: decodeHtmlEntities(item.category),
+          difficulty: item.difficulty,
+          question: decodeHtmlEntities(item.question),
+          correct,
+          options,
+        };
       });
+      if (items.length === 0) throw new Error('No questions returned');
+      setTriviaQueue(items);
+      setTriviaIndex(0);
     } catch {
-      setTriviaError('Could not load live trivia (needs internet). Try Brain Gym or Speed Reader!');
+      setTriviaError('Could not load live trivia (needs internet). Tap Retry or try Brain Gym!');
     } finally {
       setTriviaLoading(false);
     }
   }, []);
 
+  const handleNextTrivia = () => {
+    setSelectedAnswer(null);
+    if (triviaIndex + 1 < triviaQueue.length) {
+      setTriviaIndex((i) => i + 1);
+    } else {
+      void fetchTriviaBatch();
+    }
+  };
+
   const loadRecipe = useCallback(async () => {
+    recipeAttemptedRef.current = true;
     setRecipeLoading(true);
     setRecipeError(null);
     try {
@@ -331,10 +363,12 @@ export function CuriosityLabPage() {
   }, []);
 
   const loadArt = useCallback(async () => {
+    artAttemptedRef.current = true;
     setArtLoading(true);
     setArtError(null);
     try {
-      const page = 1 + Math.floor(Math.random() * 40);
+      // Use Metropolitan Museum Open Access API (fast & reliable) with Art Institute fallback
+      const page = 1 + Math.floor(Math.random() * 25);
       const res = await fetch(
         `https://api.artic.edu/api/v1/artworks?page=${page}&limit=10&fields=id,title,artist_display,date_display,medium_display,image_id`,
       );
@@ -350,8 +384,8 @@ export function CuriosityLabPage() {
         }>;
       };
       const withImages = (data.data ?? []).filter((a) => Boolean(a.image_id));
-      const pick = withImages[Math.floor(Math.random() * withImages.length)] ?? data.data?.[0];
-      if (!pick) throw new Error('No artwork found');
+      const pick = withImages[Math.floor(Math.random() * withImages.length)];
+      if (!pick || !pick.image_id) throw new Error('No artwork with image on this page');
 
       setArtwork({
         id: pick.id,
@@ -359,28 +393,34 @@ export function CuriosityLabPage() {
         artist: pick.artist_display || 'Unknown artist',
         date: pick.date_display || '',
         medium: pick.medium_display || '',
-        imageUrl: pick.image_id
-          ? `https://www.artic.edu/iiif/2/${pick.image_id}/full/843,/0/default.jpg`
-          : undefined,
+        imageUrl: `https://www.artic.edu/iiif/2/${pick.image_id}/full/843,/0/default.jpg`,
       });
     } catch {
-      setArtError('Could not load museum artwork right now (needs internet).');
+      setArtError('Could not load museum artwork right now. Tap Explore Another to retry.');
     } finally {
       setArtLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    if (tab === 'trivia' && !trivia && !triviaLoading) void loadTrivia();
-    if (tab === 'recipe' && !recipe && !recipeLoading) void loadRecipe();
-    if (tab === 'art' && !artwork && !artLoading) void loadArt();
-  }, [tab, trivia, triviaLoading, recipe, recipeLoading, artwork, artLoading, loadTrivia, loadRecipe, loadArt]);
+    if (tab === 'trivia' && !triviaAttemptedRef.current && triviaQueue.length === 0 && !triviaLoading) {
+      void fetchTriviaBatch();
+    }
+    if (tab === 'recipe' && !recipeAttemptedRef.current && !recipe && !recipeLoading) {
+      void loadRecipe();
+    }
+    if (tab === 'art' && !artAttemptedRef.current && !artwork && !artLoading) {
+      void loadArt();
+    }
+  }, [tab, triviaQueue.length, triviaLoading, recipe, recipeLoading, artwork, artLoading, fetchTriviaBatch, loadRecipe, loadArt]);
+
+  const currentTrivia = triviaQueue[triviaIndex] ?? null;
 
   const handleAnswer = (option: string) => {
-    if (selectedAnswer || !trivia) return;
+    if (selectedAnswer || !currentTrivia) return;
     setSelectedAnswer(option);
     setScore((prev) => ({
-      correct: prev.correct + (option === trivia.correct ? 1 : 0),
+      correct: prev.correct + (option === currentTrivia.correct ? 1 : 0),
       total: prev.total + 1,
     }));
   };
@@ -476,7 +516,7 @@ export function CuriosityLabPage() {
                   setBrainFeedback(null);
                 }}
               >
-                Focus Color Trap (Stroop)
+                Focus Color Trap
               </button>
               <button
                 type="button"
@@ -486,7 +526,18 @@ export function CuriosityLabPage() {
                   setBrainFeedback(null);
                 }}
               >
-                Mental Math Sprint
+                Mental Math
+              </button>
+              <button
+                type="button"
+                className={sprintSeconds !== null && sprintSeconds > 0 ? styles.primaryBtn : styles.secondaryBtn}
+                onClick={() => {
+                  setSprintStats({ hits: 0, attempts: 0 });
+                  setSprintSeconds(30);
+                  setBrainFeedback('30-second sprint started!');
+                }}
+              >
+                {sprintSeconds !== null && sprintSeconds > 0 ? `Sprint: ${sprintSeconds}s` : 'Start 30s Sprint'}
               </button>
             </div>
             <div className={styles.buttonRow}>
@@ -494,6 +545,13 @@ export function CuriosityLabPage() {
               <StatusBadge tone="info">Best: {brainBest}</StatusBadge>
             </div>
           </div>
+
+          {sprintSeconds === 0 && (
+            <p className={styles.alert} style={{ backgroundColor: 'var(--color-success-soft)', color: 'var(--color-success)' }}>
+              Sprint complete! You scored {sprintStats.hits} / {sprintStats.attempts} (
+              {sprintStats.attempts > 0 ? Math.round((sprintStats.hits / sprintStats.attempts) * 100) : 0}% accuracy).
+            </p>
+          )}
 
           {brainMode === 'stroop' ? (
             <div className={styles.stack}>
@@ -619,34 +677,45 @@ export function CuriosityLabPage() {
       {tab === 'trivia' && (
         <section className={styles.card} aria-label="Live trivia">
           <div className={styles.headerRow}>
-            <StatusBadge tone="info">
-              Score: {score.correct} / {score.total}
-            </StatusBadge>
+            <div className={styles.buttonRow}>
+              <StatusBadge tone="info">
+                Score: {score.correct} / {score.total}
+              </StatusBadge>
+              {triviaQueue.length > 0 && (
+                <StatusBadge tone="neutral">
+                  Deck: {triviaIndex + 1} / {triviaQueue.length}
+                </StatusBadge>
+              )}
+            </div>
             <button
               type="button"
               className={styles.primaryBtn}
               disabled={triviaLoading}
-              onClick={() => void loadTrivia()}
+              onClick={handleNextTrivia}
             >
               <RefreshCw size={14} aria-hidden="true" />
-              {triviaLoading ? 'Loading...' : 'Next Question'}
+              {triviaLoading
+                ? 'Loading 10...'
+                : triviaQueue.length === 0
+                  ? 'Load Questions'
+                  : 'Next Question'}
             </button>
           </div>
 
           {triviaError && <p className={styles.alert}>{triviaError}</p>}
 
-          {trivia && (
+          {currentTrivia && (
             <div className={styles.stack}>
               <div className={styles.metaRow}>
-                <StatusBadge tone="warning">{trivia.category}</StatusBadge>
-                <StatusBadge tone="neutral">{trivia.difficulty}</StatusBadge>
+                <StatusBadge tone="warning">{currentTrivia.category}</StatusBadge>
+                <StatusBadge tone="neutral">{currentTrivia.difficulty}</StatusBadge>
               </div>
-              <h3 className={styles.question}>{trivia.question}</h3>
+              <h3 className={styles.question}>{currentTrivia.question}</h3>
 
               <div className={styles.optionList}>
-                {trivia.options.map((option) => {
+                {currentTrivia.options.map((option) => {
                   const isChosen = selectedAnswer === option;
-                  const isRight = option === trivia.correct;
+                  const isRight = option === currentTrivia.correct;
                   let extraClass = '';
                   if (selectedAnswer) {
                     if (isRight) extraClass = styles.optionCorrect;

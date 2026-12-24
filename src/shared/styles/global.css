@@ -1,56 +1,56 @@
-/* Global Design Tokens for LifeHub — Cozy Warm Palette
- * Light mode: warm linen & parchment with calm sage, terracotta, and lavender accents.
- * Dark mode: cozy hearth cocoa with soft oat text and gentle muted pastels.
+/* Global Design Tokens for LifeHub — Modern Crafted Palette
+ * Light mode: crisp warm-white canvas with deep ink text and vibrant, refined accents.
+ * Dark mode: sleek midnight slate with luminous, comfortable contrast.
  */
 
 :root {
   color-scheme: light;
 
-  /* Primary Cozy Accent — Calm Sage */
-  --color-brand: #5b7c65;
-  --color-brand-hover: #4a6653;
-  --color-brand-soft: #e5efe6;
-  --color-brand-soft-text: #3b5443;
+  /* Primary Accent — Modern Indigo */
+  --color-brand: #4f46e5;
+  --color-brand-hover: #4338ca;
+  --color-brand-soft: #eef2ff;
+  --color-brand-soft-text: #3730a3;
 
-  /* Per-module cozy accents (used softly on icons, badges & highlights) */
-  --accent-sage: #5b7c65;
-  --accent-sage-soft: #e5efe6;
-  --accent-terracotta: #b86f52;
-  --accent-terracotta-soft: #f7e8e1;
-  --accent-lavender: #7b6b99;
-  --accent-lavender-soft: #eeeaf5;
-  --accent-honey: #b5843b;
-  --accent-honey-soft: #f7efdc;
-  --accent-sky: #557b8e;
-  --accent-sky-soft: #e4eef2;
-  --accent-rose: #a86472;
-  --accent-rose-soft: #f5e6e9;
+  /* Per-module refined accents */
+  --accent-sage: #059669;
+  --accent-sage-soft: #ecfdf5;
+  --accent-terracotta: #e11d48;
+  --accent-terracotta-soft: #fff1f2;
+  --accent-lavender: #7c3aed;
+  --accent-lavender-soft: #f5f3ff;
+  --accent-honey: #d97706;
+  --accent-honey-soft: #fffbeb;
+  --accent-sky: #0284c7;
+  --accent-sky-soft: #f0f9ff;
+  --accent-rose: #db2777;
+  --accent-rose-soft: #fdf2f8;
 
   /* Surfaces */
-  --color-bg: #f8f3ec;
-  --color-surface: #fffdf9;
-  --color-surface-elevated: #fffdf9;
-  --color-surface-muted: #efe7dc;
+  --color-bg: #f6f7fb;
+  --color-surface: #ffffff;
+  --color-surface-elevated: #ffffff;
+  --color-surface-muted: #eef0f6;
 
   /* Borders */
-  --color-border: #e4d9ca;
-  --color-border-strong: #d3c4b0;
+  --color-border: #e4e7f0;
+  --color-border-strong: #cbd2e1;
 
   /* Text */
-  --color-text: #2f2620;
-  --color-text-muted: #65574c;
-  --color-text-subtle: #827366;
-  --color-text-on-brand: #fffdf9;
+  --color-text: #111827;
+  --color-text-muted: #4b5563;
+  --color-text-subtle: #6b7280;
+  --color-text-on-brand: #ffffff;
 
-  /* Status Colors (harmonized to warm cozy tones) */
-  --color-success: #46704e;
-  --color-success-soft: #e3f0e5;
-  --color-warning: #9e6b24;
-  --color-warning-soft: #f7ecd6;
-  --color-info: #466f85;
-  --color-info-soft: #e2edf2;
-  --color-danger: #a14b46;
-  --color-danger-soft: #f7e3e1;
+  /* Status Colors */
+  --color-success: #059669;
+  --color-success-soft: #d1fae5;
+  --color-warning: #d97706;
+  --color-warning-soft: #fef3c7;
+  --color-info: #0284c7;
+  --color-info-soft: #e0f2fe;
+  --color-danger: #dc2626;
+  --color-danger-soft: #fee2e2;
 
   /* Typography */
   --font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
@@ -65,15 +65,15 @@
   --space-6: 1.5rem;
   --space-8: 2rem;
 
-  /* Radii (slightly softer & friendlier) */
+  /* Radii */
   --radius-sm: 10px;
   --radius-md: 14px;
   --radius-lg: 20px;
   --radius-full: 9999px;
 
-  /* Warm Shadows */
-  --shadow-sm: 0 2px 6px rgba(64, 45, 30, 0.05);
-  --shadow-md: 0 10px 28px rgba(64, 45, 30, 0.09);
+  /* Crisp Layered Shadows */
+  --shadow-sm: 0 1px 3px rgba(17, 24, 39, 0.06), 0 1px 2px rgba(17, 24, 39, 0.04);
+  --shadow-md: 0 10px 25px -5px rgba(17, 24, 39, 0.08), 0 4px 10px -4px rgba(17, 24, 39, 0.04);
 
   /* Layout measurements */
   --sidebar-width: 248px;
@@ -84,48 +84,48 @@
 [data-theme='dark'] {
   color-scheme: dark;
 
-  --color-brand: #96bda0;
-  --color-brand-hover: #adceb6;
-  --color-brand-soft: rgba(150, 189, 160, 0.16);
-  --color-brand-soft-text: #b7d6bf;
+  --color-brand: #818cf8;
+  --color-brand-hover: #a5b4fc;
+  --color-brand-soft: rgba(129, 140, 248, 0.16);
+  --color-brand-soft-text: #c7d2fe;
 
-  --accent-sage: #96bda0;
-  --accent-sage-soft: rgba(150, 189, 160, 0.16);
-  --accent-terracotta: #dfa085;
-  --accent-terracotta-soft: rgba(223, 160, 133, 0.16);
-  --accent-lavender: #b9aad6;
-  --accent-lavender-soft: rgba(185, 170, 214, 0.16);
-  --accent-honey: #dfb774;
-  --accent-honey-soft: rgba(223, 183, 116, 0.16);
-  --accent-sky: #92b8ca;
-  --accent-sky-soft: rgba(146, 184, 202, 0.16);
-  --accent-rose: #d89aa7;
-  --accent-rose-soft: rgba(216, 154, 167, 0.16);
+  --accent-sage: #34d399;
+  --accent-sage-soft: rgba(52, 211, 153, 0.15);
+  --accent-terracotta: #fb7185;
+  --accent-terracotta-soft: rgba(251, 113, 133, 0.15);
+  --accent-lavender: #a78bfa;
+  --accent-lavender-soft: rgba(167, 139, 250, 0.15);
+  --accent-honey: #fbbf24;
+  --accent-honey-soft: rgba(251, 191, 36, 0.15);
+  --accent-sky: #38bdf8;
+  --accent-sky-soft: rgba(56, 189, 248, 0.15);
+  --accent-rose: #f472b6;
+  --accent-rose-soft: rgba(244, 114, 182, 0.15);
 
-  --color-bg: #1b1715;
-  --color-surface: #251f1c;
-  --color-surface-elevated: #2c2521;
-  --color-surface-muted: #302823;
+  --color-bg: #0d1017;
+  --color-surface: #151923;
+  --color-surface-elevated: #1c2230;
+  --color-surface-muted: #1f2533;
 
-  --color-border: #3d332d;
-  --color-border-strong: #4f423b;
+  --color-border: #262e40;
+  --color-border-strong: #37425b;
 
-  --color-text: #f3ebe2;
-  --color-text-muted: #c2b3a6;
-  --color-text-subtle: #9a8b7f;
-  --color-text-on-brand: #1c241d;
+  --color-text: #f3f4f6;
+  --color-text-muted: #9ca3af;
+  --color-text-subtle: #6b7280;
+  --color-text-on-brand: #0f172a;
 
-  --color-success: #96c79f;
-  --color-success-soft: rgba(150, 199, 159, 0.16);
-  --color-warning: #e0bb73;
-  --color-warning-soft: rgba(224, 187, 115, 0.16);
-  --color-info: #93bed4;
-  --color-info-soft: rgba(147, 190, 212, 0.16);
-  --color-danger: #e29590;
-  --color-danger-soft: rgba(226, 149, 144, 0.16);
+  --color-success: #34d399;
+  --color-success-soft: rgba(52, 211, 153, 0.16);
+  --color-warning: #fbbf24;
+  --color-warning-soft: rgba(251, 191, 36, 0.16);
+  --color-info: #38bdf8;
+  --color-info-soft: rgba(56, 189, 248, 0.16);
+  --color-danger: #f87171;
+  --color-danger-soft: rgba(248, 113, 113, 0.16);
 
-  --shadow-sm: 0 2px 6px rgba(0, 0, 0, 0.28);
-  --shadow-md: 0 12px 30px rgba(0, 0, 0, 0.42);
+  --shadow-sm: 0 2px 6px rgba(0, 0, 0, 0.35);
+  --shadow-md: 0 12px 30px rgba(0, 0, 0, 0.5);
 }
 
 /* Base Reset */
