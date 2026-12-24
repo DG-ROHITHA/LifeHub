@@ -1,4 +1,4 @@
-export const BOOK_PAGE_CHAR_LIMIT = 2400;
+export const BOOK_PAGE_CHAR_LIMIT = 2000;
 
 /**
  * Splits a downloaded plain-text book into comfortable, page-sized reading chunks
@@ -21,9 +21,8 @@ export function paginateBookText(
     }
 
     let splitAt = cursor + charsPerPage;
-    // Prefer breaking at a paragraph boundary first, then newline, then space.
     const paraBreak = cleaned.lastIndexOf('\n\n', splitAt);
-    if (paraBreak > cursor + charsPerPage * 0.6) {
+    if (paraBreak > cursor + charsPerPage * 0.55) {
       splitAt = paraBreak;
     } else {
       const lineBreak = cleaned.lastIndexOf('\n', splitAt);
@@ -55,8 +54,8 @@ export function estimateTextBytes(text: string): number {
 }
 
 /**
- * Trims Project Gutenberg license header/footer boilerplate when present
- * so the reader opens straight into the actual book.
+ * Trims Project Gutenberg license header/footer boilerplate AND unwraps hard
+ * 70-character line breaks into smooth, mobile-friendly paragraphs.
  */
 export function trimGutenbergBoilerplate(rawText: string): string {
   let text = rawText.replace(/\r\n/g, '\n');
@@ -68,5 +67,20 @@ export function trimGutenbergBoilerplate(rawText: string): string {
   if (endMatch && endMatch.index !== undefined) {
     text = text.slice(0, endMatch.index);
   }
-  return text.trim();
+
+  // Unwrap hard single-newline wraps inside paragraphs while preserving blank-line paragraph breaks.
+  const paragraphs = text
+    .trim()
+    .split(/\n{2,}/)
+    .map((para) => {
+      const trimmed = para.trim();
+      if (!trimmed) return '';
+      // Keep short headings / verse lines intact if they look like a title
+      const lines = trimmed.split('\n').map((l) => l.trim());
+      if (lines.length === 1) return lines[0];
+      return lines.join(' ').replace(/\s{2,}/g, ' ');
+    })
+    .filter(Boolean);
+
+  return paragraphs.join('\n\n');
 }

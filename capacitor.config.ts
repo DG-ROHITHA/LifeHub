@@ -4,13 +4,17 @@ const config: CapacitorConfig = {
   appId: 'app.lifehub.personal',
   appName: 'LifeHub',
   webDir: 'dist',
+  plugins: {
+    // Routes fetch() through native Android networking so books & feeds are never blocked by CORS.
+    CapacitorHttp: {
+      enabled: true,
+    },
+  },
   server: {
     androidScheme: 'https',
-    // Keep cleartext HTTP disabled by default for safer networking.
     cleartext: false,
   },
   android: {
-    // Allow mixed content only if ever strictly required; keep false for security.
     allowMixedContent: false,
     webContentsDebuggingEnabled: false,
   },

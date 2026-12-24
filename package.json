@@ -30,6 +30,7 @@
     "mammoth": "^1.13.1",
     "papaparse": "^5.7.2",
     "pdfjs-dist": "^6.5.438",
+    "peerjs": "^1.5.5",
     "qrcode": "^1.5.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

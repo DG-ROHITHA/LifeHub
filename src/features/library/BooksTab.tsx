@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   Bookmark,
   BookOpen,
@@ -26,12 +26,16 @@ import {
 } from './bookReaderUtils';
 import styles from './LibraryPage.module.css';
 
-interface GutendexBook {
-  id: number;
+interface BookSearchItem {
+  id: string;
+  gutenbergId: number;
   title: string;
-  authors: { name: string }[];
+  authors: string[];
   subjects: string[];
-  formats: Record<string, string>;
+  coverUrl?: string;
+  readUrl?: string;
+  textUrl?: string;
+  sourceLabel: string;
 }
 
 const AUTO_FREE_KEY = 'lifehub.books.autoFreeOnFinish';
@@ -45,8 +49,8 @@ function readAutoFree(): boolean {
 }
 
 export function BooksTab() {
-  const [query, setQuery] = useState('cozy');
-  const [results, setResults] = useState<GutendexBook[]>([]);
+  const [query, setQuery] = useState('');
+  const [results, setResults] = useState<BookSearchItem[]>([]);
   const [shelf, setShelf] = useState<SavedBookRecord[]>([]);
   const [loading, setLoading] = useState(false);
   const [downloadingId, setDownloadingId] = useState<number | null>(null);
@@ -57,33 +61,117 @@ export function BooksTab() {
   // Built-in paginated offline reader state
   const [readingBook, setReadingBook] = useState<SavedBookRecord | null>(null);
   const [pageIndex, setPageIndex] = useState(0);
-  const [fontSize, setFontSize] = useState(16);
+  const [fontSize, setFontSize] = useState(17);
+  const [serifFont, setSerifFont] = useState(true);
   const [speaking, setSpeaking] = useState(false);
 
-  const loadShelf = async () => {
+  const loadShelf = useCallback(async () => {
     const rows = await db.savedBooks.orderBy('savedAt').reverse().toArray();
     setShelf(rows);
-  };
+  }, []);
+
+  const searchCatalog = useCallback(async (searchTerm: string) => {
+    setLoading(true);
+    setError(null);
+    setNotice(null);
+
+    const trimmed = searchTerm.trim();
+    const gutendexUrl = trimmed
+      ? `https://gutendex.com/books/?search=${encodeURIComponent(trimmed)}`
+      : 'https://gutendex.com/books/?sort=popular';
+
+    try {
+      const res = await fetch(gutendexUrl);
+      if (res.ok) {
+        const data = (await res.json()) as {
+          results?: Array<{
+            id: number;
+            title: string;
+            authors: { name: string }[];
+            subjects: string[];
+            formats: Record<string, string>;
+          }>;
+        };
+        const items: BookSearchItem[] = (data.results ?? []).slice(0, 12).map((b) => ({
+          id: `gut-${b.id}`,
+          gutenbergId: b.id,
+          title: b.title,
+          authors: b.authors.map((a) => a.name).slice(0, 3),
+          subjects: b.subjects.slice(0, 3),
+          coverUrl: safeExternalHref(b.formats['image/jpeg'] ?? '') ?? undefined,
+          readUrl:
+            safeExternalHref(
+              b.formats['text/html'] ??
+                b.formats['text/plain; charset=utf-8'] ??
+                `https://www.gutenberg.org/ebooks/${b.id}`,
+            ) ?? undefined,
+          textUrl:
+            safeExternalHref(
+              b.formats['text/plain; charset=utf-8'] ??
+                b.formats['text/plain; charset=us-ascii'] ??
+                b.formats['text/plain'] ??
+                '',
+            ) ?? undefined,
+          sourceLabel: 'Project Gutenberg',
+        }));
+
+        if (items.length > 0) {
+          setResults(items);
+          setLoading(false);
+          return;
+        }
+      }
+    } catch {
+      // Fall through to Open Library fallback
+    }
+
+    // Fallback to Open Library if Gutendex returns empty or fails
+    try {
+      const olQuery = trimmed || 'classic literature';
+      const res = await fetch(
+        `https://openlibrary.org/search.json?q=${encodeURIComponent(olQuery)}&limit=12`,
+      );
+      if (!res.ok) throw new Error('Open Library failed');
+      const data = (await res.json()) as {
+        docs?: Array<{
+          key: string;
+          title: string;
+          author_name?: string[];
+          cover_i?: number;
+        }>;
+      };
+      const items: BookSearchItem[] = (data.docs ?? []).map((doc, idx) => ({
+        id: `ol-${doc.key || idx}`,
+        gutenbergId: 0,
+        title: doc.title,
+        authors: (doc.author_name ?? []).slice(0, 2),
+        subjects: [],
+        coverUrl: doc.cover_i
+          ? `https://covers.openlibrary.org/b/id/${doc.cover_i}-M.jpg`
+          : undefined,
+        readUrl: safeExternalHref(`https://openlibrary.org${doc.key}`) ?? undefined,
+        sourceLabel: 'Open Library',
+      }));
+      setResults(items);
+      if (items.length === 0) {
+        setError('No books matched that search. Try a broader title or author.');
+      }
+    } catch {
+      setError('Could not reach book catalogs right now (check your internet). Saved offline books still work!');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    let cancelled = false;
-    db.savedBooks
-      .orderBy('savedAt')
-      .reverse()
-      .toArray()
-      .then((rows) => {
-        if (!cancelled) setShelf(rows);
-      })
-      .catch(() => {
-        if (!cancelled) setError('Could not load saved bookshelf.');
-      });
+    void loadShelf();
+    void searchCatalog('');
     return () => {
-      cancelled = true;
       if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
         window.speechSynthesis.cancel();
       }
     };
-  }, []);
+  }, [loadShelf, searchCatalog]);
 
   const totalOfflineBytes = useMemo(
     () => shelf.reduce((sum, b) => sum + (b.textBytes ?? 0), 0),
@@ -111,75 +199,45 @@ export function BooksTab() {
     }
   };
 
-  const handleSearch = async (event: FormEvent) => {
+  const handleSearch = (event: FormEvent) => {
     event.preventDefault();
-    const trimmed = query.trim();
-    if (!trimmed) return;
-
-    setLoading(true);
-    setError(null);
-    setNotice(null);
-    try {
-      const res = await fetch(
-        `https://gutendex.com/books/?search=${encodeURIComponent(trimmed)}`,
-      );
-      if (!res.ok) throw new Error('Book catalog returned an error.');
-      const data = (await res.json()) as { results?: GutendexBook[] };
-      setResults(Array.isArray(data.results) ? data.results.slice(0, 12) : []);
-    } catch {
-      setError('Could not reach the free Project Gutenberg catalog right now (needs internet). Your downloaded books still work offline.');
-    } finally {
-      setLoading(false);
-    }
+    void searchCatalog(query);
   };
 
-  const buildBookRecord = (book: GutendexBook): SavedBookRecord => {
-    const cover = safeExternalHref(book.formats['image/jpeg'] ?? '') ?? undefined;
-    const readUrl =
-      safeExternalHref(
-        book.formats['text/html'] ??
-          book.formats['text/plain; charset=utf-8'] ??
-          `https://www.gutenberg.org/ebooks/${book.id}`,
-      ) ?? undefined;
-    const textUrl =
-      safeExternalHref(
-        book.formats['text/plain; charset=utf-8'] ??
-          book.formats['text/plain; charset=us-ascii'] ??
-          book.formats['text/plain'] ??
-          '',
-      ) ?? undefined;
+  const handleSaveBook = async (book: BookSearchItem): Promise<SavedBookRecord> => {
+    const existing = shelf.find(
+      (b) => (book.gutenbergId > 0 && b.gutenbergId === book.gutenbergId) || b.title === book.title,
+    );
+    if (existing) return existing;
 
-    return {
+    const record: SavedBookRecord = {
       id: createId(),
-      gutenbergId: book.id,
+      gutenbergId: book.gutenbergId,
       title: book.title,
-      authors: book.authors.map((a) => a.name).slice(0, 3),
-      subjects: book.subjects.slice(0, 3),
-      ...(cover ? { coverUrl: cover } : {}),
-      ...(readUrl ? { readUrl } : {}),
-      ...(textUrl ? { textUrl } : {}),
+      authors: book.authors,
+      subjects: book.subjects,
+      ...(book.coverUrl ? { coverUrl: book.coverUrl } : {}),
+      ...(book.readUrl ? { readUrl: book.readUrl } : {}),
+      ...(book.textUrl ? { textUrl: book.textUrl } : {}),
       currentPage: 0,
       finished: false,
       savedAt: new Date().toISOString(),
     };
-  };
-
-  const handleSaveBook = async (book: GutendexBook) => {
-    const existing = shelf.find((b) => b.gutenbergId === book.id);
-    if (existing) return existing;
-    const record = buildBookRecord(book);
     await db.savedBooks.add(record);
     await loadShelf();
     return record;
   };
 
   const handleDownloadOffline = async (target: SavedBookRecord) => {
+    if (target.gutenbergId <= 0) {
+      setNotice(`"${target.title}" is an Open Library entry — tap Read Online to borrow/view it.`);
+      return;
+    }
+
     setError(null);
     setNotice(null);
     setDownloadingId(target.gutenbergId);
 
-    // Note: Gutenberg mirrors sometimes block direct browser CORS; we try cleanly
-    // and fall back to an honest message with the safe online reading link.
     const candidateUrls = [
       target.textUrl,
       `https://www.gutenberg.org/cache/epub/${target.gutenbergId}/pg${target.gutenbergId}.txt`,
@@ -205,19 +263,27 @@ export function BooksTab() {
 
     if (!downloadedText) {
       setError(
-        `Your browser blocked direct download for "${target.title}" (CORS rule on Gutenberg's server). You can tap "Read Online" right now — or paste/drop the text file into Read Later / Reader for 100% offline reading! (Works directly on the Android APK too.)`,
+        `Direct download failed for "${target.title}". Tap "Read Online" to open it in your browser.`,
       );
       return;
     }
 
     const bytes = estimateTextBytes(downloadedText);
+    const updated: SavedBookRecord = {
+      ...target,
+      textContent: downloadedText,
+      textBytes: bytes,
+      currentPage: target.currentPage ?? 0,
+    };
     await db.savedBooks.update(target.id, {
       textContent: downloadedText,
       textBytes: bytes,
       currentPage: target.currentPage ?? 0,
     });
     await loadShelf();
-    setNotice(`Downloaded "${target.title}" (${formatBytes(bytes)}) for offline reading!`);
+    setNotice(`Downloaded "${target.title}" (${formatBytes(bytes)}) — opening reader!`);
+    setReadingBook(updated);
+    setPageIndex(updated.currentPage ?? 0);
   };
 
   const handleOpenReader = (book: SavedBookRecord) => {
@@ -247,7 +313,7 @@ export function BooksTab() {
       setReadingBook(null);
     }
     await loadShelf();
-    setNotice(`Freed ${formatBytes(book.textBytes ?? 0)} from "${book.title}". Your bookmark stayed on your shelf.`);
+    setNotice(`Freed ${formatBytes(book.textBytes ?? 0)} from "${book.title}".`);
   };
 
   const handleMarkFinished = async (book: SavedBookRecord) => {
@@ -261,7 +327,7 @@ export function BooksTab() {
       });
       if (readingBook?.id === book.id) setReadingBook(null);
       setNotice(
-        `Finished "${book.title}"! Automatically freed ${formatBytes(book.textBytes ?? 0)} of offline storage.`,
+        `Finished "${book.title}"! Automatically freed ${formatBytes(book.textBytes ?? 0)}.`,
       );
     } else {
       await db.savedBooks.update(book.id, { finished: !book.finished });
@@ -294,7 +360,8 @@ export function BooksTab() {
     window.speechSynthesis.speak(utterance);
   };
 
-  const savedByGutenbergId = new Map(shelf.map((b) => [b.gutenbergId, b]));
+  const savedByTitle = new Map(shelf.map((b) => [b.title, b]));
+  const progressPct = pages.length > 0 ? Math.round(((pageIndex + 1) / pages.length) * 100) : 0;
 
   return (
     <div className={styles.stack}>
@@ -302,8 +369,10 @@ export function BooksTab() {
         <article className={styles.readerBox} aria-label="Offline book reader">
           <div className={styles.buttonRow} style={{ justifyContent: 'space-between' }}>
             <div>
-              <h3 style={{ fontSize: '1.2rem', fontWeight: 700 }}>{readingBook.title}</h3>
-              <span className={styles.hint}>{readingBook.authors.join(', ')}</span>
+              <h3 style={{ fontSize: '1.22rem', fontWeight: 700 }}>{readingBook.title}</h3>
+              <span className={styles.hint}>
+                {readingBook.authors.join(', ')} · {progressPct}% read
+              </span>
             </div>
             <button
               type="button"
@@ -316,6 +385,23 @@ export function BooksTab() {
               <X size={15} aria-hidden="true" />
               Close
             </button>
+          </div>
+
+          <div
+            style={{
+              height: '6px',
+              borderRadius: '999px',
+              backgroundColor: 'var(--color-surface-muted)',
+              overflow: 'hidden',
+            }}
+          >
+            <div
+              style={{
+                width: `${progressPct}%`,
+                height: '100%',
+                backgroundColor: 'var(--accent-honey)',
+              }}
+            />
           </div>
 
           <div className={styles.buttonRow} style={{ justifyContent: 'space-between' }}>
@@ -334,7 +420,10 @@ export function BooksTab() {
             </div>
 
             <div className={styles.buttonRow}>
-              <button type="button" className={styles.secondaryBtn} style={{ padding: '0.3rem 0.6rem' }} onClick={() => setFontSize((s) => Math.max(13, s - 2))}>A-</button>
+              <button type="button" className={styles.secondaryBtn} style={{ padding: '0.3rem 0.6rem' }} onClick={() => setSerifFont((s) => !s)}>
+                {serifFont ? 'Sans' : 'Serif'}
+              </button>
+              <button type="button" className={styles.secondaryBtn} style={{ padding: '0.3rem 0.6rem' }} onClick={() => setFontSize((s) => Math.max(14, s - 2))}>A-</button>
               <button type="button" className={styles.secondaryBtn} style={{ padding: '0.3rem 0.6rem' }} onClick={() => setFontSize((s) => Math.min(24, s + 2))}>A+</button>
               <button type="button" className={styles.primaryBtn} onClick={handleToggleSpeak}>
                 {speaking ? <Square size={14} aria-hidden="true" /> : <Volume2 size={14} aria-hidden="true" />}
@@ -342,30 +431,37 @@ export function BooksTab() {
               </button>
               <button type="button" className={styles.secondaryBtn} onClick={() => void handleMarkFinished(readingBook)}>
                 <Check size={14} aria-hidden="true" />
-                Finish &amp; Free Space
+                Finish &amp; Free
               </button>
             </div>
           </div>
 
-          <div className={styles.readerContent} style={{ fontSize: `${fontSize}px` }}>
-            {pages[pageIndex]}
+          <div
+            className={styles.readerContent}
+            style={{
+              fontSize: `${fontSize}px`,
+              fontFamily: serifFont ? 'Georgia, "Times New Roman", serif' : 'var(--font-sans)',
+              lineHeight: 1.85,
+              padding: '0.5rem 0',
+            }}
+          >
+            {pages[pageIndex]?.split('\n\n').map((para, i) => (
+              <p key={i} style={{ marginBottom: '1.1rem' }}>
+                {para}
+              </p>
+            ))}
           </div>
         </article>
       )}
 
-      <form className={styles.card} onSubmit={(event) => void handleSearch(event)}>
+      <form className={styles.card} onSubmit={handleSearch}>
         <div className={styles.buttonRow} style={{ justifyContent: 'space-between' }}>
-          <h3 className={styles.cardTitle}>Legally Free Books &amp; Offline Reader</h3>
+          <h3 className={styles.cardTitle}>Free Books &amp; Offline Reader</h3>
           <StatusBadge tone="info">
             <HardDrive size={12} aria-hidden="true" />
-            Offline used: {formatBytes(totalOfflineBytes)}
+            Offline: {formatBytes(totalOfflineBytes)}
           </StatusBadge>
         </div>
-        <p className={styles.hint}>
-          Full plain-text books are tiny (a 300-page novel is usually under <strong>0.6 MB</strong>).
-          When you finish a book, LifeHub can automatically clear the downloaded text to free up
-          space while keeping your shelf bookmark.
-        </p>
 
         <label className={styles.hint} style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', cursor: 'pointer' }}>
           <input
@@ -373,7 +469,7 @@ export function BooksTab() {
             checked={autoFree}
             onChange={(e) => handleToggleAutoFree(e.target.checked)}
           />
-          Automatically free offline book text when I mark a book Finished
+          Auto-free book storage when I mark a book Finished
         </label>
 
         <div className={styles.buttonRow}>
@@ -381,50 +477,48 @@ export function BooksTab() {
             type="search"
             className={styles.input}
             style={{ flex: 1, minWidth: '200px' }}
-            placeholder="Search classics, science, Sherlock, Alice, philosophy..."
+            placeholder="Search any book, author, or topic (e.g. Sherlock, physics, Austen)..."
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
           <button type="submit" className={styles.primaryBtn} disabled={loading}>
             <Search size={15} aria-hidden="true" />
-            {loading ? 'Searching...' : 'Search Books'}
+            {loading ? 'Searching...' : 'Search'}
           </button>
         </div>
 
         {error && <p className={`${styles.alert} ${styles.alertWarning}`} role="alert">{error}</p>}
-        {notice && <p className={`${styles.alert}`} style={{ backgroundColor: 'var(--color-success-soft)', color: 'var(--color-success)' }} role="status">{notice}</p>}
+        {notice && <p className={styles.alert} style={{ backgroundColor: 'var(--color-success-soft)', color: 'var(--color-success)' }} role="status">{notice}</p>}
       </form>
 
       {results.length > 0 && (
-        <section className={styles.stack} aria-label="Search results">
-          <strong>Search Results ({results.length})</strong>
+        <section className={styles.stack} aria-label="Book catalog">
+          <strong>{query.trim() ? `Results (${results.length})` : 'Popular Free Classics'}</strong>
           <div className={styles.grid}>
             {results.map((book) => {
-              const cover = safeExternalHref(book.formats['image/jpeg'] ?? '');
-              const readUrl = safeExternalHref(
-                book.formats['text/html'] ?? `https://www.gutenberg.org/ebooks/${book.id}`,
-              );
-              const saved = savedByGutenbergId.get(book.id);
-
+              const saved = savedByTitle.get(book.title);
               return (
                 <article key={book.id} className={styles.bookCard}>
-                  {cover && <img src={cover} alt="" className={styles.bookCover} loading="lazy" />}
+                  {book.coverUrl && <img src={book.coverUrl} alt="" className={styles.bookCover} loading="lazy" />}
                   <div className={styles.bookInfo}>
                     <strong>{book.title}</strong>
                     <span className={styles.hint}>
-                      {book.authors.map((a) => a.name).join(', ') || 'Unknown author'}
+                      {book.authors.join(', ') || 'Unknown author'}
                     </span>
+                    <div className={styles.metaRow}>
+                      <StatusBadge tone="neutral">{book.sourceLabel}</StatusBadge>
+                    </div>
                     <div className={styles.buttonRow} style={{ marginTop: 'auto' }}>
                       {saved?.textContent ? (
                         <button type="button" className={styles.primaryBtn} onClick={() => handleOpenReader(saved)}>
                           <BookOpen size={14} aria-hidden="true" />
                           Read Offline
                         </button>
-                      ) : (
+                      ) : book.gutenbergId > 0 ? (
                         <button
                           type="button"
                           className={styles.primaryBtn}
-                          disabled={downloadingId === book.id}
+                          disabled={downloadingId === book.gutenbergId}
                           onClick={() => {
                             void (async () => {
                               const rec = saved ?? (await handleSaveBook(book));
@@ -433,18 +527,17 @@ export function BooksTab() {
                           }}
                         >
                           <Download size={14} aria-hidden="true" />
-                          {downloadingId === book.id ? 'Saving...' : 'Download'}
+                          {downloadingId === book.gutenbergId ? 'Saving...' : 'Download'}
                         </button>
-                      )}
-                      {!saved && (
+                      ) : (
                         <button type="button" className={styles.secondaryBtn} onClick={() => void handleSaveBook(book)}>
                           <Bookmark size={14} aria-hidden="true" />
-                          Shelf
+                          Save
                         </button>
                       )}
-                      {readUrl && (
-                        <a href={readUrl} target="_blank" rel="noopener noreferrer" className={styles.secondaryBtn}>
-                          Read Online <ExternalLink size={13} aria-hidden="true" />
+                      {book.readUrl && (
+                        <a href={book.readUrl} target="_blank" rel="noopener noreferrer" className={styles.secondaryBtn}>
+                          Open <ExternalLink size={13} aria-hidden="true" />
                         </a>
                       )}
                     </div>
@@ -460,8 +553,8 @@ export function BooksTab() {
         <strong>My Bookshelf ({shelf.length})</strong>
         {shelf.length === 0 ? (
           <div className={styles.emptyState}>
-            <strong>Your shelf is empty</strong>
-            <p>Search free classics above to save or download them for calm offline reading.</p>
+            <strong>No books on your shelf yet</strong>
+            <p>Tap Download on any classic above to read it offline with smooth pages &amp; audio.</p>
           </div>
         ) : (
           <div className={styles.grid}>
@@ -475,7 +568,7 @@ export function BooksTab() {
                     {book.textContent ? (
                       <StatusBadge tone="success">{formatBytes(book.textBytes ?? 0)} offline</StatusBadge>
                     ) : (
-                      <StatusBadge tone="neutral">Bookmark only</StatusBadge>
+                      <StatusBadge tone="neutral">Bookmark</StatusBadge>
                     )}
                     {book.finished && <StatusBadge tone="brand">Finished</StatusBadge>}
                   </div>
@@ -491,10 +584,10 @@ export function BooksTab() {
                           Finish
                         </button>
                         <button type="button" className={styles.secondaryBtn} onClick={() => void handleFreeBookSpace(book)}>
-                          Free Space
+                          Free
                         </button>
                       </>
-                    ) : (
+                    ) : book.gutenbergId > 0 ? (
                       <button
                         type="button"
                         className={styles.secondaryBtn}
@@ -502,9 +595,9 @@ export function BooksTab() {
                         onClick={() => void handleDownloadOffline(book)}
                       >
                         <Download size={14} aria-hidden="true" />
-                        {downloadingId === book.gutenbergId ? 'Saving...' : 'Download'}
+                        Download
                       </button>
-                    )}
+                    ) : null}
                     {book.readUrl && (
                       <a href={book.readUrl} target="_blank" rel="noopener noreferrer" className={styles.secondaryBtn}>
                         <ExternalLink size={13} aria-hidden="true" />

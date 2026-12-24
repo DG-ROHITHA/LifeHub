@@ -5,10 +5,9 @@ import {
   CheckSquare,
   Compass,
   FileText,
+  FlaskConical,
   Home,
-  Layers,
   Moon,
-  QrCode,
   Send,
   Settings,
   Sparkles,
@@ -25,31 +24,30 @@ const SIDEBAR_ITEMS = [
   { to: '/', label: 'Home', icon: Home, end: true },
   { to: '/habits', label: 'Planner', icon: CheckSquare, end: false },
   { to: '/reboot', label: 'Reboot', icon: Sparkles, end: false },
-  { to: '/reader', label: 'Reader', icon: FileText, end: false },
+  { to: '/curiosity', label: 'Curiosity Lab', icon: FlaskConical, end: false },
   { to: '/library', label: 'Library', icon: BookOpen, end: false },
-  { to: '/drop', label: 'Drop', icon: Send, end: false },
-  { to: '/qr-studio', label: 'QR Studio', icon: QrCode, end: false },
-  { to: '/roadmap', label: 'Modules', icon: Layers, end: false },
+  { to: '/drop', label: 'LifeHub Drop', icon: Send, end: false },
+  { to: '/reader', label: 'Doc Reader', icon: FileText, end: false },
   { to: '/settings', label: 'Settings', icon: Settings, end: false },
 ] as const;
 
 const MOBILE_ITEMS = [
   { to: '/', label: 'Home', icon: Home, end: true },
   { to: '/habits', label: 'Planner', icon: CheckSquare, end: false },
-  { to: '/reboot', label: 'Reboot', icon: Sparkles, end: false },
-  { to: '/qr-studio', label: 'QR', icon: QrCode, end: false },
-  { to: '/settings', label: 'Settings', icon: Settings, end: false },
+  { to: '/curiosity', label: 'Explore', icon: FlaskConical, end: false },
+  { to: '/library', label: 'Library', icon: BookOpen, end: false },
+  { to: '/drop', label: 'Drop', icon: Send, end: false },
 ] as const;
 
 function getPageTitle(pathname: string): string {
-  if (pathname === '/') return 'Personal Dashboard';
+  if (pathname === '/') return 'LifeHub';
   if (pathname.startsWith('/habits')) return 'Habits, Routines & Planner';
   if (pathname.startsWith('/reboot')) return 'LifeHub Reboot';
+  if (pathname.startsWith('/curiosity')) return 'Curiosity Lab';
   if (pathname.startsWith('/reader')) return 'Document Reader';
   if (pathname.startsWith('/library')) return 'Library, Books & News';
   if (pathname.startsWith('/drop')) return 'LifeHub Drop';
-  if (pathname.startsWith('/qr-studio')) return 'QR Code Studio';
-  if (pathname.startsWith('/roadmap')) return 'Module Roadmap';
+  if (pathname.startsWith('/roadmap')) return 'Modules';
   if (pathname.startsWith('/settings')) return 'Settings';
   return 'LifeHub';
 }
@@ -69,7 +67,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </span>
           <div>
             <div className={styles.brandName}>LifeHub</div>
-            <div className={styles.brandTag}>Cozy Local-First Hub</div>
+            <div className={styles.brandTag}>Cozy Personal Hub</div>
           </div>
         </div>
 
@@ -90,9 +88,9 @@ export function AppShell({ children }: { children: ReactNode }) {
         </nav>
 
         <div className={styles.sidebarFooter}>
-          <span className={styles.sidebarFooterTitle}>LifeHub v1.0 · Offline Ready</span>
+          <span className={styles.sidebarFooterTitle}>LifeHub v1.0</span>
           <span className={styles.sidebarFooterText}>
-            PWA &amp; Capacitor Android ready. Zero backend and zero tracking.
+            Local-first, zero ads, zero tracking.
           </span>
         </div>
       </aside>
@@ -103,7 +101,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <span className={styles.brandMark} aria-hidden="true">
               <Compass size={17} />
             </span>
-            <span>LifeHub</span>
+            <span>{pageTitle}</span>
           </div>
 
           <h1 className={styles.topbarTitle}>{pageTitle}</h1>
@@ -113,6 +111,10 @@ export function AppShell({ children }: { children: ReactNode }) {
               {isOnline ? <Wifi size={13} aria-hidden="true" /> : <WifiOff size={13} aria-hidden="true" />}
               <span>{isOnline ? 'Online' : 'Offline'}</span>
             </StatusBadge>
+
+            <NavLink to="/settings" className={styles.iconButton} aria-label="Settings" title="Settings">
+              <Settings size={18} aria-hidden="true" />
+            </NavLink>
 
             <button
               type="button"
