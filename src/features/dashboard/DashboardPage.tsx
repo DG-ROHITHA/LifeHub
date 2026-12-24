@@ -9,6 +9,7 @@ import {
   ListChecks,
   QrCode,
   Repeat,
+  Send,
   Settings,
   Sparkles,
 } from 'lucide-react';
@@ -204,6 +205,23 @@ export function DashboardPage() {
             <h4 className={styles.actionTitle}>Universal Document Reader</h4>
             <p className={styles.actionText}>
               Safely view PDF, DOCX, XLSX, CSV, text, images, audio, and video locally.
+            </p>
+          </Link>
+
+          <Link to="/drop" className={styles.actionCard}>
+            <div className={styles.actionHeader}>
+              <span
+                className={styles.actionIcon}
+                style={{ backgroundColor: 'var(--accent-sky-soft)', color: 'var(--accent-sky)' }}
+                aria-hidden="true"
+              >
+                <Send size={18} />
+              </span>
+              <ArrowRight size={16} aria-hidden="true" />
+            </div>
+            <h4 className={styles.actionTitle}>LifeHub Drop</h4>
+            <p className={styles.actionText}>
+              Send files directly over local Wi-Fi using WebRTC—no server or cloud upload.
             </p>
           </Link>
 

@@ -93,7 +93,8 @@ export const LIFEHUB_MODULES: LifeHubModule[] = [
     accent: 'sky',
     offline: 'hybrid',
     milestone: 7,
-    status: 'planned',
+    status: 'active',
+    route: '/drop',
   },
   {
     id: 'media-hub',

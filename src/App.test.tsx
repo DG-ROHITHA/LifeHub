@@ -23,7 +23,9 @@ describe('LifeHub App Shell & Milestone 4', () => {
     render(<App />);
     const activeCount = LIFEHUB_MODULES.filter((m) => m.status === 'active').length;
     expect(screen.getByText(/welcome to LifeHub/i)).toBeInTheDocument();
-    expect(screen.getByText(/5 \/ 13 modules active/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(new RegExp(`${activeCount} / ${LIFEHUB_MODULES.length} modules active`, 'i')),
+    ).toBeInTheDocument();
   });
 
   it('navigates to the Module Roadmap and filters by offline support and search', () => {
