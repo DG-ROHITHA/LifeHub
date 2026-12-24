@@ -18,6 +18,8 @@
   "license": "ISC",
   "description": "LifeHub — a private, fast, offline-first personal web and Android hub.",
   "dependencies": {
+    "dexie": "^4.4.7",
+    "dompurify": "^3.5.2",
     "lucide-react": "^1.96.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -33,6 +35,7 @@
     "eslint": "^10.17.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.8",
+    "fake-indexeddb": "^6.2.9",
     "globals": "^17.15.1",
     "jsdom": "^29.1.1",
     "typescript": "^6.0.3",

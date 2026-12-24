@@ -42,8 +42,8 @@ export function DashboardPage() {
         <span className={styles.dateLabel}>{formattedDate}</span>
         <h2 className={styles.greeting}>{getGreeting(now.getHours())}, welcome to LifeHub.</h2>
         <p className={styles.subtitle}>
-          Your Milestone 1 foundation is live. This shell uses zero backend servers, zero tracking,
-          and lazy-ready architecture so each new module can be added safely one step at a time.
+          Your Milestone 2 foundation is live with local IndexedDB storage, security helpers, and
+          portable JSON backups. Still zero backend servers and zero tracking.
         </p>
       </section>
 
@@ -86,8 +86,8 @@ export function DashboardPage() {
             <HardDrive size={15} aria-hidden="true" />
             Storage Layer
           </span>
-          <strong className={styles.statValue}>Settings only</strong>
-          <span className={styles.statHint}>IndexedDB &amp; backups arrive in Milestone 2</span>
+          <strong className={styles.statValue}>IndexedDB</strong>
+          <span className={styles.statHint}>Dexie v1 ready · JSON backups in Settings</span>
         </div>
       </section>
 

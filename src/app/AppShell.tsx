@@ -55,9 +55,9 @@ export function AppShell({ children }: { children: ReactNode }) {
         </nav>
 
         <div className={styles.sidebarFooter}>
-          <span className={styles.sidebarFooterTitle}>Milestone 1 of 11</span>
+          <span className={styles.sidebarFooterTitle}>Milestone 2 of 11</span>
           <span className={styles.sidebarFooterText}>
-            App shell active. No backend connected and no tracking scripts installed.
+            Local IndexedDB &amp; JSON backups active. No backend connected and no tracking scripts.
           </span>
         </div>
       </aside>
