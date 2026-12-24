@@ -188,3 +188,67 @@
   background-color: var(--color-success-soft);
   color: var(--color-success);
 }
+
+.scannerPanel,
+.gestureBox {
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  background-color: var(--color-bg);
+  border: 1px solid var(--color-border-strong);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.scannerHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.videoBox {
+  width: 100%;
+  max-width: 380px;
+  aspect-ratio: 4 / 3;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background-color: #1b1715;
+  border: 1px solid var(--color-border);
+}
+
+.video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.receivedList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.receivedItem {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-sm);
+  background-color: var(--accent-sage-soft);
+  border: 1px solid var(--color-border);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.grabBanner {
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  background-color: var(--accent-terracotta-soft);
+  border: 1px solid var(--accent-terracotta);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}

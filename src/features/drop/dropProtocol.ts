@@ -14,7 +14,21 @@ export interface DropCompleteSignal {
   type: 'done';
 }
 
-export type DropControlMessage = DropFileMeta | DropCompleteSignal;
+export interface DropGrabSignal {
+  type: 'grab';
+  name: string;
+  size: number;
+}
+
+export interface DropReleaseSignal {
+  type: 'drop';
+}
+
+export type DropControlMessage =
+  | DropFileMeta
+  | DropCompleteSignal
+  | DropGrabSignal
+  | DropReleaseSignal;
 
 export interface DropSignalPayload {
   v: 1;
