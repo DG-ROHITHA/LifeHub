@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { ErrorBoundary } from './app/ErrorBoundary';
 import { ThemeProvider } from './app/ThemeContext';
@@ -7,18 +8,35 @@ import { DashboardPage } from './features/dashboard/DashboardPage';
 import { RoadmapPage } from './features/roadmap/RoadmapPage';
 import { SettingsPage } from './features/settings/SettingsPage';
 
+// Lazy-loaded feature modules: their code (and libraries like qrcode/jsqr)
+// are only downloaded when you open that screen.
+const HabitsPage = lazy(() => import('./features/habits/HabitsPage'));
+const QrStudioPage = lazy(() => import('./features/qr-studio/QrStudioPage'));
+
+function RouteFallback() {
+  return (
+    <p style={{ color: 'var(--color-text-muted)', padding: '1.5rem 0' }}>
+      Loading module...
+    </p>
+  );
+}
+
 export function App() {
   return (
     <ErrorBoundary>
       <ThemeProvider>
         <BrowserRouter>
           <AppShell>
-            <Routes>
-              <Route path="/" element={<DashboardPage />} />
-              <Route path="/roadmap" element={<RoadmapPage />} />
-              <Route path="/settings" element={<SettingsPage />} />
-              <Route path="*" element={<NotFoundPage />} />
-            </Routes>
+            <Suspense fallback={<RouteFallback />}>
+              <Routes>
+                <Route path="/" element={<DashboardPage />} />
+                <Route path="/habits" element={<HabitsPage />} />
+                <Route path="/qr-studio" element={<QrStudioPage />} />
+                <Route path="/roadmap" element={<RoadmapPage />} />
+                <Route path="/settings" element={<SettingsPage />} />
+                <Route path="*" element={<NotFoundPage />} />
+              </Routes>
+            </Suspense>
           </AppShell>
         </BrowserRouter>
       </ThemeProvider>

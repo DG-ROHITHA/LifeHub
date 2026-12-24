@@ -1,15 +1,20 @@
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
+  CheckSquare,
   HardDrive,
   Layers,
   Palette,
+  QrCode,
   Settings,
   ShieldCheck,
   Wifi,
   WifiOff,
 } from 'lucide-react';
 import { LIFEHUB_MODULES } from '../../core/features/registry';
+import { db } from '../../core/db/lifehubDb';
+import { isScheduledForDate, toDateKey } from '../habits/habitUtils';
 import { useTheme } from '../../app/ThemeContext';
 import { useOnlineStatus } from '../../shared/hooks/useOnlineStatus';
 import { StatusBadge } from '../../shared/components/StatusBadge';
@@ -21,9 +26,42 @@ function getGreeting(hour: number): string {
   return 'Good evening';
 }
 
+interface HabitSummary {
+  doneToday: number;
+  scheduledToday: number;
+  totalActive: number;
+}
+
 export function DashboardPage() {
   const { preference, resolvedTheme } = useTheme();
   const isOnline = useOnlineStatus();
+  const [habitSummary, setHabitSummary] = useState<HabitSummary | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    const todayKey = toDateKey();
+
+    Promise.all([db.habits.toArray(), db.habitLogs.where('date').equals(todayKey).toArray()])
+      .then(([habits, todayLogs]) => {
+        if (cancelled) return;
+        const active = habits.filter((h) => !h.archived);
+        const scheduled = active.filter((h) => isScheduledForDate(h.frequency, todayKey));
+        const doneIds = new Set(todayLogs.map((l) => l.habitId));
+        const doneToday = scheduled.filter((h) => doneIds.has(h.id)).length;
+        setHabitSummary({
+          doneToday,
+          scheduledToday: scheduled.length,
+          totalActive: active.length,
+        });
+      })
+      .catch(() => {
+        if (!cancelled) setHabitSummary(null);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const now = new Date();
   const formattedDate = now.toLocaleDateString(undefined, {
@@ -42,8 +80,9 @@ export function DashboardPage() {
         <span className={styles.dateLabel}>{formattedDate}</span>
         <h2 className={styles.greeting}>{getGreeting(now.getHours())}, welcome to LifeHub.</h2>
         <p className={styles.subtitle}>
-          Your Milestone 2 foundation is live with local IndexedDB storage, security helpers, and
-          portable JSON backups. Still zero backend servers and zero tracking.
+          Your first two offline tools—<strong>Habits &amp; Routines</strong> and{' '}
+          <strong>QR Code Studio</strong>—are now live alongside local IndexedDB storage and JSON
+          backups.
         </p>
       </section>
 
@@ -61,23 +100,27 @@ export function DashboardPage() {
 
         <div className={styles.statCard}>
           <span className={styles.statLabel}>
-            {isOnline ? <Wifi size={15} aria-hidden="true" /> : <WifiOff size={15} aria-hidden="true" />}
-            Network
+            <CheckSquare size={15} aria-hidden="true" />
+            Habits Today
           </span>
-          <strong className={styles.statValue}>{isOnline ? 'Online' : 'Offline'}</strong>
-          <span className={styles.statHint}>Live status reported by your browser</span>
+          <strong className={styles.statValue}>
+            {habitSummary ? `${habitSummary.doneToday} / ${habitSummary.scheduledToday}` : '—'}
+          </strong>
+          <span className={styles.statHint}>
+            {habitSummary
+              ? `${habitSummary.totalActive} active habit(s) saved locally`
+              : 'Loading local habits...'}
+          </span>
         </div>
 
         <div className={styles.statCard}>
           <span className={styles.statLabel}>
-            <Palette size={15} aria-hidden="true" />
-            Appearance
+            {isOnline ? <Wifi size={15} aria-hidden="true" /> : <WifiOff size={15} aria-hidden="true" />}
+            Network
           </span>
-          <strong className={styles.statValue}>
-            {resolvedTheme === 'dark' ? 'Dark' : 'Light'}
-          </strong>
+          <strong className={styles.statValue}>{isOnline ? 'Online' : 'Offline'}</strong>
           <span className={styles.statHint}>
-            Preference: {preference.charAt(0).toUpperCase() + preference.slice(1)}
+            Theme: {resolvedTheme === 'dark' ? 'Dark' : 'Light'} ({preference})
           </span>
         </div>
 
@@ -98,6 +141,32 @@ export function DashboardPage() {
         </div>
 
         <div className={styles.cardGrid}>
+          <Link to="/habits" className={styles.actionCard}>
+            <div className={styles.actionHeader}>
+              <span className={styles.actionIcon} aria-hidden="true">
+                <CheckSquare size={18} />
+              </span>
+              <ArrowRight size={16} aria-hidden="true" />
+            </div>
+            <h4 className={styles.actionTitle}>Habits &amp; Routines</h4>
+            <p className={styles.actionText}>
+              Track daily habits, view 7-day history, and keep streaks privately on your device.
+            </p>
+          </Link>
+
+          <Link to="/qr-studio" className={styles.actionCard}>
+            <div className={styles.actionHeader}>
+              <span className={styles.actionIcon} aria-hidden="true">
+                <QrCode size={18} />
+              </span>
+              <ArrowRight size={16} aria-hidden="true" />
+            </div>
+            <h4 className={styles.actionTitle}>QR Code Studio</h4>
+            <p className={styles.actionText}>
+              Generate QR codes for text, links, or Wi-Fi and scan images or camera codes offline.
+            </p>
+          </Link>
+
           <Link to="/roadmap" className={styles.actionCard}>
             <div className={styles.actionHeader}>
               <span className={styles.actionIcon} aria-hidden="true">
@@ -107,8 +176,7 @@ export function DashboardPage() {
             </div>
             <h4 className={styles.actionTitle}>Module Roadmap</h4>
             <p className={styles.actionText}>
-              Browse, search, and filter all 13 planned LifeHub modules by milestone and offline
-              capability.
+              Browse, search, and filter all 13 LifeHub modules by milestone and offline support.
             </p>
           </Link>
 
@@ -119,10 +187,9 @@ export function DashboardPage() {
               </span>
               <ArrowRight size={16} aria-hidden="true" />
             </div>
-            <h4 className={styles.actionTitle}>Settings &amp; Privacy</h4>
+            <h4 className={styles.actionTitle}>Settings &amp; Backups</h4>
             <p className={styles.actionText}>
-              Switch between Light, Dark, or System themes and review LifeHub&apos;s current local-only
-              privacy guarantees.
+              Switch themes, check local database counts, and export or restore JSON backups.
             </p>
           </Link>
         </div>
@@ -150,6 +217,7 @@ export function DashboardPage() {
         </div>
 
         <p className={styles.statHint} style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+          <Palette size={14} aria-hidden="true" />
           <ShieldCheck size={14} aria-hidden="true" />
           Unbuilt modules are intentionally kept read-only here—no fake buttons or placeholder forms.
         </p>

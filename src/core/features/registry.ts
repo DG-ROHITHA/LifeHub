@@ -42,7 +42,8 @@ export const LIFEHUB_MODULES: LifeHubModule[] = [
     category: 'Everyday',
     offline: 'offline',
     milestone: 3,
-    status: 'planned',
+    status: 'active',
+    route: '/habits',
   },
   {
     id: 'qr-studio',
@@ -51,7 +52,8 @@ export const LIFEHUB_MODULES: LifeHubModule[] = [
     category: 'Utilities',
     offline: 'offline',
     milestone: 3,
-    status: 'planned',
+    status: 'active',
+    route: '/qr-studio',
   },
   {
     id: 'reboot',
