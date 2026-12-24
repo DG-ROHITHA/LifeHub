@@ -12,6 +12,7 @@ import { SettingsPage } from './features/settings/SettingsPage';
 const HabitsPage = lazy(() => import('./features/habits/HabitsPage'));
 const QrStudioPage = lazy(() => import('./features/qr-studio/QrStudioPage'));
 const RebootPage = lazy(() => import('./features/reboot/RebootPage'));
+const DocumentReaderPage = lazy(() => import('./features/document-reader/DocumentReaderPage'));
 
 function RouteFallback() {
   return (
@@ -32,6 +33,7 @@ export function App() {
                 <Route path="/" element={<DashboardPage />} />
                 <Route path="/habits" element={<HabitsPage />} />
                 <Route path="/reboot" element={<RebootPage />} />
+                <Route path="/reader" element={<DocumentReaderPage />} />
                 <Route path="/qr-studio" element={<QrStudioPage />} />
                 <Route path="/roadmap" element={<RoadmapPage />} />
                 <Route path="/settings" element={<SettingsPage />} />

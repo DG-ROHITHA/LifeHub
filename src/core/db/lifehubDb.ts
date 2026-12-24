@@ -116,7 +116,7 @@ export class LifeHubDatabase extends Dexie {
       routines: 'id, timeOfDay, createdAt',
       routineLogs: 'id, routineId, date, [routineId+date]',
       tasks: 'id, completed, priority, dueDate, createdAt',
-      plans: 'id, status, category, createdAt, updatedAt',
+      plans: 'id, status, category, createdAt',
     });
   }
 }

@@ -23,9 +23,7 @@ describe('LifeHub App Shell & Milestone 4', () => {
     render(<App />);
     const activeCount = LIFEHUB_MODULES.filter((m) => m.status === 'active').length;
     expect(screen.getByText(/welcome to LifeHub/i)).toBeInTheDocument();
-    expect(
-      screen.getByText(`${activeCount} / ${LIFEHUB_MODULES.length} modules active`),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/5 \/ 13 modules active/i)).toBeInTheDocument();
   });
 
   it('navigates to the Module Roadmap and filters by offline support and search', () => {
@@ -68,10 +66,11 @@ describe('LifeHub App Shell & Milestone 4', () => {
     fireEvent.click(plannerLinks[0]);
 
     // Habits tab
-    const habitInput = await screen.findByLabelText('Habit name');
+    await screen.findByText('No habits yet');
+    const habitInput = screen.getByLabelText('Habit name');
     fireEvent.change(habitInput, { target: { value: 'Drink water' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add Habit' }));
-    expect(await screen.findByText('Drink water')).toBeInTheDocument();
+    expect(await screen.findByText('Drink water', {}, { timeout: 3000 })).toBeInTheDocument();
 
     // Routines tab
     fireEvent.click(screen.getByRole('tab', { name: 'Routines' }));

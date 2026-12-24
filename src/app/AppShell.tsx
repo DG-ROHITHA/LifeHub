@@ -3,6 +3,7 @@ import { NavLink, useLocation } from 'react-router-dom';
 import {
   CheckSquare,
   Compass,
+  FileText,
   Home,
   Layers,
   Moon,
@@ -22,6 +23,7 @@ const SIDEBAR_ITEMS = [
   { to: '/', label: 'Home', icon: Home, end: true },
   { to: '/habits', label: 'Planner', icon: CheckSquare, end: false },
   { to: '/reboot', label: 'Reboot', icon: Sparkles, end: false },
+  { to: '/reader', label: 'Reader', icon: FileText, end: false },
   { to: '/qr-studio', label: 'QR Studio', icon: QrCode, end: false },
   { to: '/roadmap', label: 'Modules', icon: Layers, end: false },
   { to: '/settings', label: 'Settings', icon: Settings, end: false },
@@ -39,6 +41,7 @@ function getPageTitle(pathname: string): string {
   if (pathname === '/') return 'Personal Dashboard';
   if (pathname.startsWith('/habits')) return 'Habits, Routines & Planner';
   if (pathname.startsWith('/reboot')) return 'LifeHub Reboot';
+  if (pathname.startsWith('/reader')) return 'Document Reader';
   if (pathname.startsWith('/qr-studio')) return 'QR Code Studio';
   if (pathname.startsWith('/roadmap')) return 'Module Roadmap';
   if (pathname.startsWith('/settings')) return 'Settings';

@@ -4,6 +4,7 @@ import {
   ArrowRight,
   BookOpen,
   CheckSquare,
+  FileText,
   Layers,
   ListChecks,
   QrCode,
@@ -186,6 +187,23 @@ export function DashboardPage() {
             <h4 className={styles.actionTitle}>LifeHub Reboot</h4>
             <p className={styles.actionText}>
               Calm breaks with ideas deck, focus timer, sketch pad, journal, and memory puzzle.
+            </p>
+          </Link>
+
+          <Link to="/reader" className={styles.actionCard}>
+            <div className={styles.actionHeader}>
+              <span
+                className={styles.actionIcon}
+                style={{ backgroundColor: 'var(--accent-honey-soft)', color: 'var(--accent-honey)' }}
+                aria-hidden="true"
+              >
+                <FileText size={18} />
+              </span>
+              <ArrowRight size={16} aria-hidden="true" />
+            </div>
+            <h4 className={styles.actionTitle}>Universal Document Reader</h4>
+            <p className={styles.actionText}>
+              Safely view PDF, DOCX, XLSX, CSV, text, images, audio, and video locally.
             </p>
           </Link>
 

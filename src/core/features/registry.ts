@@ -77,12 +77,13 @@ export const LIFEHUB_MODULES: LifeHubModule[] = [
   {
     id: 'document-reader',
     name: 'Universal Document Reader',
-    description: 'Safely view PDF, DOCX, XLSX, CSV, PPTX (preview), images, and common media files.',
+    description: 'Safely view PDF, DOCX, XLSX, CSV, TXT/MD, images, audio, and video locally.',
     category: 'Files & Media',
     accent: 'honey',
     offline: 'offline',
     milestone: 6,
-    status: 'planned',
+    status: 'active',
+    route: '/reader',
   },
   {
     id: 'drop',
