@@ -332,12 +332,25 @@ export function SettingsPage() {
             <Smartphone size={18} aria-hidden="true" />
             <h3 className={styles.cardTitle}>Android APK &amp; Permissions</h3>
           </div>
-          <StatusBadge tone="neutral">Milestone 5</StatusBadge>
+          <StatusBadge tone="success">Capacitor Ready</StatusBadge>
         </div>
         <p className={styles.cardDesc}>
-          Capacitor Android packaging and a clear list of requested device permissions will appear
-          here when we run our first Android build checkpoint.
+          LifeHub is configured as an Android project (<code>app.lifehub.personal</code>) using
+          Capacitor with HTTPS scheme, cleartext HTTP disabled, and automatic cloud backup turned
+          off (<code>allowBackup=false</code>) so your data stays yours.
         </p>
+        <ul className={styles.factList}>
+          <li>
+            <strong>INTERNET:</strong> Required by Capacitor runtime and future online feeds/books.
+          </li>
+          <li>
+            <strong>CAMERA (optional, runtime prompt):</strong> Only requested when you tap{' '}
+            <em>Start Camera Scan</em> inside QR Code Studio.
+          </li>
+          <li>
+            No contacts, location, call log, SMS, or broad storage permissions are requested.
+          </li>
+        </ul>
       </section>
     </div>
   );

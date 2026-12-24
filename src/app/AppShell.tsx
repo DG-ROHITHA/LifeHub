@@ -81,9 +81,9 @@ export function AppShell({ children }: { children: ReactNode }) {
         </nav>
 
         <div className={styles.sidebarFooter}>
-          <span className={styles.sidebarFooterTitle}>Milestone 4 of 11</span>
+          <span className={styles.sidebarFooterTitle}>Milestone 5 of 11</span>
           <span className={styles.sidebarFooterText}>
-            Cozy theme, full Planner, and LifeHub Reboot are live offline. Zero tracking.
+            Web + Capacitor Android project ready. Minimal permissions and zero tracking.
           </span>
         </div>
       </aside>
