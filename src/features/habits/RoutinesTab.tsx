@@ -1,6 +1,7 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { Check, Plus, Trash2, X } from 'lucide-react';
 import { db, type RoutineLogRecord, type RoutineRecord } from '../../core/db/lifehubDb';
+import { createId } from '../../core/utils/id';
 import { StatusBadge } from '../../shared/components/StatusBadge';
 import { toDateKey } from './habitUtils';
 import styles from './Planner.module.css';
@@ -51,11 +52,11 @@ export function RoutinesTab({ routines, routineLogs, onChanged }: RoutinesTabPro
       .split(',')
       .map((s) => s.trim())
       .filter(Boolean)
-      .map((title) => ({ id: crypto.randomUUID(), title }));
+      .map((title) => ({ id: createId(), title }));
 
     try {
       await db.routines.add({
-        id: crypto.randomUUID(),
+        id: createId(),
         name: trimmedName,
         timeOfDay,
         steps,
@@ -76,7 +77,7 @@ export function RoutinesTab({ routines, routineLogs, onChanged }: RoutinesTabPro
 
     try {
       await db.routines.update(routine.id, {
-        steps: [...routine.steps, { id: crypto.randomUUID(), title: draft }],
+        steps: [...routine.steps, { id: createId(), title: draft }],
       });
       setStepDrafts((prev) => ({ ...prev, [routine.id]: '' }));
       await onChanged();

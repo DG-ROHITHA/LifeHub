@@ -1,6 +1,7 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { Calendar, Check, Plus, Trash2 } from 'lucide-react';
 import { db, type TaskRecord } from '../../core/db/lifehubDb';
+import { createId } from '../../core/utils/id';
 import { StatusBadge, type BadgeTone } from '../../shared/components/StatusBadge';
 import styles from './Planner.module.css';
 
@@ -52,7 +53,7 @@ export function TasksTab({ tasks, onChanged }: TasksTabProps) {
 
     try {
       await db.tasks.add({
-        id: crypto.randomUUID(),
+        id: createId(),
         title: trimmed,
         category,
         priority,

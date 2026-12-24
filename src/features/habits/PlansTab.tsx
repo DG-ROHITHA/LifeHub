@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Check, Plus, Trash2, X } from 'lucide-react';
 import { db, type PlanRecord } from '../../core/db/lifehubDb';
+import { createId } from '../../core/utils/id';
 import { StatusBadge } from '../../shared/components/StatusBadge';
 import styles from './Planner.module.css';
 
@@ -32,7 +33,7 @@ export function PlansTab({ plans, onChanged }: PlansTabProps) {
     const now = new Date().toISOString();
     try {
       await db.plans.add({
-        id: crypto.randomUUID(),
+        id: createId(),
         title: trimmed,
         description: description.trim(),
         category,
@@ -58,7 +59,7 @@ export function PlansTab({ plans, onChanged }: PlansTabProps) {
 
     try {
       await db.plans.update(plan.id, {
-        milestones: [...plan.milestones, { id: crypto.randomUUID(), title: draft, done: false }],
+        milestones: [...plan.milestones, { id: createId(), title: draft, done: false }],
         updatedAt: new Date().toISOString(),
       });
       setMilestoneDrafts((prev) => ({ ...prev, [plan.id]: '' }));

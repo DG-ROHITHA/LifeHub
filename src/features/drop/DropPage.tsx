@@ -14,6 +14,7 @@ import {
   Wifi,
 } from 'lucide-react';
 import { formatBytes, sanitizeFileName } from '../../core/validation/fileValidation';
+import { createId } from '../../core/utils/id';
 import { StatusBadge } from '../../shared/components/StatusBadge';
 import {
   decodeSignalPayload,
@@ -88,7 +89,7 @@ export function DropPage() {
   const channelRef = useRef<RTCDataChannel | null>(null);
   const qrCanvasRef = useRef<HTMLCanvasElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const peerIdRef = useRef<string>(crypto.randomUUID());
+  const peerIdRef = useRef<string>(createId());
   const pollTimerRef = useRef<number | null>(null);
   const autoJoinAttemptedRef = useRef(false);
 
@@ -133,14 +134,7 @@ export function DropPage() {
   useEffect(() => {
     const urls = receivedUrlsRef.current;
     return () => {
-      if (pollTimerRef.current !== null) {
-        window.clearInterval(pollTimerRef.current);
-        pollTimerRef.current = null;
-      }
-      channelRef.current?.close();
-      channelRef.current = null;
-      pcRef.current?.close();
-      pcRef.current = null;
+      cleanupConnection();
       for (const url of urls) {
         URL.revokeObjectURL(url);
       }
@@ -166,6 +160,7 @@ export function DropPage() {
   useEffect(() => {
     const canvas = qrCanvasRef.current;
     if (!canvas || !activeQrContent) {
+      setQrTooLarge(false);
       return;
     }
 
@@ -281,7 +276,7 @@ export function DropPage() {
               const url = URL.createObjectURL(blob);
               receivedUrlsRef.current.push(url);
               setReceivedFiles((prev) => [
-                { id: crypto.randomUUID(), name: meta.name, size: meta.size, url },
+                { id: createId(), name: meta.name, size: meta.size, url },
                 ...prev,
               ]);
               setProgress(100);

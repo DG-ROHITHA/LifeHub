@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { BookOpen, Trash2 } from 'lucide-react';
 import { db, type JournalEntryRecord } from '../../core/db/lifehubDb';
+import { createId } from '../../core/utils/id';
 import { StatusBadge } from '../../shared/components/StatusBadge';
 import styles from './RebootPage.module.css';
 
@@ -46,7 +47,7 @@ export function JournalPanel() {
     const now = new Date().toISOString();
     try {
       await db.journalEntries.add({
-        id: crypto.randomUUID(),
+        id: createId(),
         title: title.trim() || `Note · ${now.slice(0, 10)}`,
         content: content.trim(),
         mood,

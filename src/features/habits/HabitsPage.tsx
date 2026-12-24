@@ -21,6 +21,7 @@ import {
   type TaskRecord,
 } from '../../core/db/lifehubDb';
 import { StatusBadge } from '../../shared/components/StatusBadge';
+import { createId } from '../../core/utils/id';
 import {
   computeCurrentStreak,
   getLast7Days,
@@ -169,7 +170,7 @@ export function HabitsPage() {
     }
 
     const newHabit: HabitRecord = {
-      id: crypto.randomUUID(),
+      id: createId(),
       title: trimmed,
       category,
       frequency,
