@@ -1,13 +1,17 @@
 import {
   db,
   LIFEHUB_SCHEMA_VERSION,
+  type CachedNewsItemRecord,
   type HabitLogRecord,
   type HabitRecord,
   type JournalEntryRecord,
   type LifeHubDatabase,
+  type NewsFeedRecord,
   type PlanRecord,
   type RoutineLogRecord,
   type RoutineRecord,
+  type SavedArticleRecord,
+  type SavedBookRecord,
   type SettingRecord,
   type TaskRecord,
 } from '../db/lifehubDb';
@@ -32,6 +36,10 @@ export interface LifeHubBackupPayload {
     routineLogs: RoutineLogRecord[];
     tasks: TaskRecord[];
     plans: PlanRecord[];
+    savedArticles: SavedArticleRecord[];
+    savedBooks: SavedBookRecord[];
+    newsFeeds: NewsFeedRecord[];
+    cachedNewsItems: CachedNewsItemRecord[];
   };
 }
 
@@ -51,7 +59,11 @@ export function countBackupRecords(payload: LifeHubBackupPayload): number {
     data.routines.length +
     data.routineLogs.length +
     data.tasks.length +
-    data.plans.length
+    data.plans.length +
+    data.savedArticles.length +
+    data.savedBooks.length +
+    data.newsFeeds.length +
+    data.cachedNewsItems.length
   );
 }
 
@@ -290,9 +302,125 @@ function validatePlansArray(raw: unknown): PlanRecord[] {
   });
 }
 
+function validateStringArray(raw: unknown, field: string): string[] {
+  if (!Array.isArray(raw) || raw.some((x) => !isString(x))) {
+    throw new Error(`Invalid backup: "${field}" must be a list of strings.`);
+  }
+  return raw as string[];
+}
+
+function validateSavedArticlesArray(raw: unknown): SavedArticleRecord[] {
+  if (raw === undefined) return [];
+  if (!Array.isArray(raw)) throw new Error('Invalid backup: "savedArticles" must be a list.');
+  return raw.map((item) => {
+    if (
+      !isPlainObject(item) ||
+      !isNonEmptyString(item.id) ||
+      !isNonEmptyString(item.title) ||
+      !isString(item.content) ||
+      typeof item.isRead !== 'boolean' ||
+      typeof item.readingMinutes !== 'number' ||
+      !isString(item.savedAt)
+    ) {
+      throw new Error('Invalid backup: malformed item in "savedArticles".');
+    }
+    return {
+      id: item.id,
+      title: item.title,
+      ...(isString(item.url) ? { url: item.url } : {}),
+      ...(isString(item.source) ? { source: item.source } : {}),
+      content: item.content,
+      tags: validateStringArray(item.tags ?? [], 'tags'),
+      readingMinutes: item.readingMinutes,
+      isRead: item.isRead,
+      savedAt: item.savedAt,
+    };
+  });
+}
+
+function validateSavedBooksArray(raw: unknown): SavedBookRecord[] {
+  if (raw === undefined) return [];
+  if (!Array.isArray(raw)) throw new Error('Invalid backup: "savedBooks" must be a list.');
+  return raw.map((item) => {
+    if (
+      !isPlainObject(item) ||
+      !isNonEmptyString(item.id) ||
+      typeof item.gutenbergId !== 'number' ||
+      !isNonEmptyString(item.title) ||
+      !isString(item.savedAt)
+    ) {
+      throw new Error('Invalid backup: malformed item in "savedBooks".');
+    }
+    return {
+      id: item.id,
+      gutenbergId: item.gutenbergId,
+      title: item.title,
+      authors: validateStringArray(item.authors ?? [], 'authors'),
+      subjects: validateStringArray(item.subjects ?? [], 'subjects'),
+      ...(isString(item.coverUrl) ? { coverUrl: item.coverUrl } : {}),
+      ...(isString(item.readUrl) ? { readUrl: item.readUrl } : {}),
+      ...(isString(item.notes) ? { notes: item.notes } : {}),
+      savedAt: item.savedAt,
+    };
+  });
+}
+
+function validateNewsFeedsArray(raw: unknown): NewsFeedRecord[] {
+  if (raw === undefined) return [];
+  if (!Array.isArray(raw)) throw new Error('Invalid backup: "newsFeeds" must be a list.');
+  return raw.map((item) => {
+    if (
+      !isPlainObject(item) ||
+      !isNonEmptyString(item.id) ||
+      !isNonEmptyString(item.name) ||
+      !isNonEmptyString(item.url) ||
+      !isString(item.category) ||
+      !isString(item.addedAt)
+    ) {
+      throw new Error('Invalid backup: malformed item in "newsFeeds".');
+    }
+    return {
+      id: item.id,
+      name: item.name,
+      url: item.url,
+      category: item.category,
+      addedAt: item.addedAt,
+    };
+  });
+}
+
+function validateCachedNewsArray(raw: unknown): CachedNewsItemRecord[] {
+  if (raw === undefined) return [];
+  if (!Array.isArray(raw)) throw new Error('Invalid backup: "cachedNewsItems" must be a list.');
+  return raw.map((item) => {
+    if (
+      !isPlainObject(item) ||
+      !isNonEmptyString(item.id) ||
+      !isNonEmptyString(item.feedId) ||
+      !isString(item.feedName) ||
+      !isNonEmptyString(item.title) ||
+      !isString(item.summary) ||
+      !isString(item.publishedAt) ||
+      !isString(item.fetchedAt)
+    ) {
+      throw new Error('Invalid backup: malformed item in "cachedNewsItems".');
+    }
+    return {
+      id: item.id,
+      feedId: item.feedId,
+      feedName: item.feedName,
+      title: item.title,
+      ...(isString(item.link) ? { link: item.link } : {}),
+      summary: item.summary,
+      publishedAt: item.publishedAt,
+      fetchedAt: item.fetchedAt,
+    };
+  });
+}
+
 /**
  * Validates raw JSON text and returns a clean, strictly typed backup object.
- * Supports both schemaVersion 1 and 2 backups so older exports stay usable.
+ * Supports schemaVersion 1, 2, and 3 backups so older exports stay usable.
  */
 export function parseAndValidateBackup(rawJson: string): LifeHubBackupPayload {
   let parsed: unknown;
@@ -350,6 +478,10 @@ export function parseAndValidateBackup(rawJson: string): LifeHubBackupPayload {
       routineLogs: validateRoutineLogsArray(parsed.data.routineLogs),
       tasks: validateTasksArray(parsed.data.tasks),
       plans: validatePlansArray(parsed.data.plans),
+      savedArticles: validateSavedArticlesArray(parsed.data.savedArticles),
+      savedBooks: validateSavedBooksArray(parsed.data.savedBooks),
+      newsFeeds: validateNewsFeedsArray(parsed.data.newsFeeds),
+      cachedNewsItems: validateCachedNewsArray(parsed.data.cachedNewsItems),
     },
   };
 }
@@ -361,30 +493,58 @@ export async function createBackupPayload(
   targetDb: LifeHubDatabase = db,
   theme?: ThemePreference,
 ): Promise<LifeHubBackupPayload> {
-  const [settings, habits, habitLogs, journalEntries, routines, routineLogs, tasks, plans] =
-    await Promise.all([
-      targetDb.settings.toArray(),
-      targetDb.habits.toArray(),
-      targetDb.habitLogs.toArray(),
-      targetDb.journalEntries.toArray(),
-      targetDb.routines.toArray(),
-      targetDb.routineLogs.toArray(),
-      targetDb.tasks.toArray(),
-      targetDb.plans.toArray(),
-    ]);
+  const [
+    settings,
+    habits,
+    habitLogs,
+    journalEntries,
+    routines,
+    routineLogs,
+    tasks,
+    plans,
+    savedArticles,
+    savedBooks,
+    newsFeeds,
+    cachedNewsItems,
+  ] = await Promise.all([
+    targetDb.settings.toArray(),
+    targetDb.habits.toArray(),
+    targetDb.habitLogs.toArray(),
+    targetDb.journalEntries.toArray(),
+    targetDb.routines.toArray(),
+    targetDb.routineLogs.toArray(),
+    targetDb.tasks.toArray(),
+    targetDb.plans.toArray(),
+    targetDb.savedArticles.toArray(),
+    targetDb.savedBooks.toArray(),
+    targetDb.newsFeeds.toArray(),
+    targetDb.cachedNewsItems.toArray(),
+  ]);
 
   return {
     app: BACKUP_APP_ID,
     schemaVersion: LIFEHUB_SCHEMA_VERSION,
     exportedAt: new Date().toISOString(),
     preferences: theme ? { theme } : {},
-    data: { settings, habits, habitLogs, journalEntries, routines, routineLogs, tasks, plans },
+    data: {
+      settings,
+      habits,
+      habitLogs,
+      journalEntries,
+      routines,
+      routineLogs,
+      tasks,
+      plans,
+      savedArticles,
+      savedBooks,
+      newsFeeds,
+      cachedNewsItems,
+    },
   };
 }
 
 /**
  * Restores a validated backup inside one atomic database transaction.
- * If anything fails, IndexedDB rolls back so existing data stays intact.
  */
 export async function restoreBackupPayload(
   payload: LifeHubBackupPayload,
@@ -401,6 +561,10 @@ export async function restoreBackupPayload(
       targetDb.routineLogs,
       targetDb.tasks,
       targetDb.plans,
+      targetDb.savedArticles,
+      targetDb.savedBooks,
+      targetDb.newsFeeds,
+      targetDb.cachedNewsItems,
     ],
     async () => {
       await Promise.all([
@@ -412,6 +576,10 @@ export async function restoreBackupPayload(
         targetDb.routineLogs.clear(),
         targetDb.tasks.clear(),
         targetDb.plans.clear(),
+        targetDb.savedArticles.clear(),
+        targetDb.savedBooks.clear(),
+        targetDb.newsFeeds.clear(),
+        targetDb.cachedNewsItems.clear(),
       ]);
 
       await Promise.all([
@@ -427,6 +595,18 @@ export async function restoreBackupPayload(
           : Promise.resolve(),
         payload.data.tasks.length > 0 ? targetDb.tasks.bulkPut(payload.data.tasks) : Promise.resolve(),
         payload.data.plans.length > 0 ? targetDb.plans.bulkPut(payload.data.plans) : Promise.resolve(),
+        payload.data.savedArticles.length > 0
+          ? targetDb.savedArticles.bulkPut(payload.data.savedArticles)
+          : Promise.resolve(),
+        payload.data.savedBooks.length > 0
+          ? targetDb.savedBooks.bulkPut(payload.data.savedBooks)
+          : Promise.resolve(),
+        payload.data.newsFeeds.length > 0
+          ? targetDb.newsFeeds.bulkPut(payload.data.newsFeeds)
+          : Promise.resolve(),
+        payload.data.cachedNewsItems.length > 0
+          ? targetDb.cachedNewsItems.bulkPut(payload.data.cachedNewsItems)
+          : Promise.resolve(),
       ]);
     },
   );

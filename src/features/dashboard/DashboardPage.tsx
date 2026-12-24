@@ -191,6 +191,23 @@ export function DashboardPage() {
             </p>
           </Link>
 
+          <Link to="/library" className={styles.actionCard}>
+            <div className={styles.actionHeader}>
+              <span
+                className={styles.actionIcon}
+                style={{ backgroundColor: 'var(--accent-lavender-soft)', color: 'var(--accent-lavender)' }}
+                aria-hidden="true"
+              >
+                <BookOpen size={18} />
+              </span>
+              <ArrowRight size={16} aria-hidden="true" />
+            </div>
+            <h4 className={styles.actionTitle}>Library, Books &amp; News</h4>
+            <p className={styles.actionText}>
+              Read-It-Later with TTS audio, free Project Gutenberg books, and open RSS news feeds.
+            </p>
+          </Link>
+
           <Link to="/reader" className={styles.actionCard}>
             <div className={styles.actionHeader}>
               <span

@@ -1,6 +1,7 @@
 import { type ReactNode } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import {
+  BookOpen,
   CheckSquare,
   Compass,
   FileText,
@@ -25,6 +26,7 @@ const SIDEBAR_ITEMS = [
   { to: '/habits', label: 'Planner', icon: CheckSquare, end: false },
   { to: '/reboot', label: 'Reboot', icon: Sparkles, end: false },
   { to: '/reader', label: 'Reader', icon: FileText, end: false },
+  { to: '/library', label: 'Library', icon: BookOpen, end: false },
   { to: '/drop', label: 'Drop', icon: Send, end: false },
   { to: '/qr-studio', label: 'QR Studio', icon: QrCode, end: false },
   { to: '/roadmap', label: 'Modules', icon: Layers, end: false },
@@ -44,6 +46,7 @@ function getPageTitle(pathname: string): string {
   if (pathname.startsWith('/habits')) return 'Habits, Routines & Planner';
   if (pathname.startsWith('/reboot')) return 'LifeHub Reboot';
   if (pathname.startsWith('/reader')) return 'Document Reader';
+  if (pathname.startsWith('/library')) return 'Library, Books & News';
   if (pathname.startsWith('/drop')) return 'LifeHub Drop';
   if (pathname.startsWith('/qr-studio')) return 'QR Code Studio';
   if (pathname.startsWith('/roadmap')) return 'Module Roadmap';
@@ -87,9 +90,9 @@ export function AppShell({ children }: { children: ReactNode }) {
         </nav>
 
         <div className={styles.sidebarFooter}>
-          <span className={styles.sidebarFooterTitle}>Milestone 7 of 11</span>
+          <span className={styles.sidebarFooterTitle}>Milestone 9 Complete</span>
           <span className={styles.sidebarFooterText}>
-            Document Reader &amp; LifeHub Drop are live. Zero backend and zero tracking.
+            Library, Books, News &amp; TTS live offline-first. Zero tracking.
           </span>
         </div>
       </aside>

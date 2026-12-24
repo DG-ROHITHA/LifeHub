@@ -14,6 +14,7 @@ const QrStudioPage = lazy(() => import('./features/qr-studio/QrStudioPage'));
 const RebootPage = lazy(() => import('./features/reboot/RebootPage'));
 const DocumentReaderPage = lazy(() => import('./features/document-reader/DocumentReaderPage'));
 const DropPage = lazy(() => import('./features/drop/DropPage'));
+const LibraryPage = lazy(() => import('./features/library/LibraryPage'));
 
 function RouteFallback() {
   return (
@@ -36,6 +37,7 @@ export function App() {
                 <Route path="/reboot" element={<RebootPage />} />
                 <Route path="/reader" element={<DocumentReaderPage />} />
                 <Route path="/drop" element={<DropPage />} />
+                <Route path="/library" element={<LibraryPage />} />
                 <Route path="/qr-studio" element={<QrStudioPage />} />
                 <Route path="/roadmap" element={<RoadmapPage />} />
                 <Route path="/settings" element={<SettingsPage />} />

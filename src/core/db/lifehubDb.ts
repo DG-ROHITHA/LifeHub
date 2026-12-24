@@ -82,12 +82,55 @@ export interface PlanRecord {
   updatedAt: string;
 }
 
+export interface SavedArticleRecord {
+  id: string;
+  title: string;
+  url?: string;
+  source?: string;
+  content: string;
+  tags: string[];
+  readingMinutes: number;
+  isRead: boolean;
+  savedAt: string;
+}
+
+export interface SavedBookRecord {
+  id: string;
+  gutenbergId: number;
+  title: string;
+  authors: string[];
+  subjects: string[];
+  coverUrl?: string;
+  readUrl?: string;
+  notes?: string;
+  savedAt: string;
+}
+
+export interface NewsFeedRecord {
+  id: string;
+  name: string;
+  url: string;
+  category: string;
+  addedAt: string;
+}
+
+export interface CachedNewsItemRecord {
+  id: string;
+  feedId: string;
+  feedName: string;
+  title: string;
+  link?: string;
+  summary: string;
+  publishedAt: string;
+  fetchedAt: string;
+}
+
 export const LIFEHUB_DB_NAME = 'LifeHubDB';
-export const LIFEHUB_SCHEMA_VERSION = 2;
+export const LIFEHUB_SCHEMA_VERSION = 3;
 
 /**
  * Local-first IndexedDB database managed by Dexie.
- * Version 2 keeps all v1 tables untouched and adds routines, routineLogs, tasks, and plans.
+ * Version 3 preserves all v1/v2 tables and adds Read-It-Later, Books, and News tables.
  */
 export class LifeHubDatabase extends Dexie {
   settings!: EntityTable<SettingRecord, 'key'>;
@@ -98,6 +141,10 @@ export class LifeHubDatabase extends Dexie {
   routineLogs!: EntityTable<RoutineLogRecord, 'id'>;
   tasks!: EntityTable<TaskRecord, 'id'>;
   plans!: EntityTable<PlanRecord, 'id'>;
+  savedArticles!: EntityTable<SavedArticleRecord, 'id'>;
+  savedBooks!: EntityTable<SavedBookRecord, 'id'>;
+  newsFeeds!: EntityTable<NewsFeedRecord, 'id'>;
+  cachedNewsItems!: EntityTable<CachedNewsItemRecord, 'id'>;
 
   constructor(name: string = LIFEHUB_DB_NAME) {
     super(name);
@@ -108,6 +155,17 @@ export class LifeHubDatabase extends Dexie {
       journalEntries: 'id, createdAt, updatedAt',
     });
 
+    this.version(2).stores({
+      settings: 'key, updatedAt',
+      habits: 'id, category, archived, createdAt',
+      habitLogs: 'id, habitId, date, [habitId+date]',
+      journalEntries: 'id, createdAt, updatedAt',
+      routines: 'id, timeOfDay, createdAt',
+      routineLogs: 'id, routineId, date, [routineId+date]',
+      tasks: 'id, completed, priority, dueDate, createdAt',
+      plans: 'id, status, category, createdAt, updatedAt',
+    });
+
     this.version(LIFEHUB_SCHEMA_VERSION).stores({
       settings: 'key, updatedAt',
       habits: 'id, category, archived, createdAt',
@@ -116,7 +174,11 @@ export class LifeHubDatabase extends Dexie {
       routines: 'id, timeOfDay, createdAt',
       routineLogs: 'id, routineId, date, [routineId+date]',
       tasks: 'id, completed, priority, dueDate, createdAt',
-      plans: 'id, status, category, createdAt',
+      plans: 'id, status, category, createdAt, updatedAt',
+      savedArticles: 'id, isRead, savedAt',
+      savedBooks: 'id, gutenbergId, savedAt',
+      newsFeeds: 'id, category, addedAt',
+      cachedNewsItems: 'id, feedId, publishedAt, fetchedAt',
     });
   }
 }
@@ -135,26 +197,70 @@ export interface DatabaseStats {
     tasks: number;
     plans: number;
     journalEntries: number;
+    savedArticles: number;
+    savedBooks: number;
+    newsFeeds: number;
+    cachedNewsItems: number;
   };
 }
 
 export async function getDatabaseStats(targetDb: LifeHubDatabase = db): Promise<DatabaseStats> {
-  const [settings, habits, habitLogs, routines, routineLogs, tasks, plans, journalEntries] =
-    await Promise.all([
-      targetDb.settings.count(),
-      targetDb.habits.count(),
-      targetDb.habitLogs.count(),
-      targetDb.routines.count(),
-      targetDb.routineLogs.count(),
-      targetDb.tasks.count(),
-      targetDb.plans.count(),
-      targetDb.journalEntries.count(),
-    ]);
+  const [
+    settings,
+    habits,
+    habitLogs,
+    routines,
+    routineLogs,
+    tasks,
+    plans,
+    journalEntries,
+    savedArticles,
+    savedBooks,
+    newsFeeds,
+    cachedNewsItems,
+  ] = await Promise.all([
+    targetDb.settings.count(),
+    targetDb.habits.count(),
+    targetDb.habitLogs.count(),
+    targetDb.routines.count(),
+    targetDb.routineLogs.count(),
+    targetDb.tasks.count(),
+    targetDb.plans.count(),
+    targetDb.journalEntries.count(),
+    targetDb.savedArticles.count(),
+    targetDb.savedBooks.count(),
+    targetDb.newsFeeds.count(),
+    targetDb.cachedNewsItems.count(),
+  ]);
 
   return {
     schemaVersion: LIFEHUB_SCHEMA_VERSION,
     totalRecords:
-      settings + habits + habitLogs + routines + routineLogs + tasks + plans + journalEntries,
-    counts: { settings, habits, habitLogs, routines, routineLogs, tasks, plans, journalEntries },
+      settings +
+      habits +
+      habitLogs +
+      routines +
+      routineLogs +
+      tasks +
+      plans +
+      journalEntries +
+      savedArticles +
+      savedBooks +
+      newsFeeds +
+      cachedNewsItems,
+    counts: {
+      settings,
+      habits,
+      habitLogs,
+      routines,
+      routineLogs,
+      tasks,
+      plans,
+      journalEntries,
+      savedArticles,
+      savedBooks,
+      newsFeeds,
+      cachedNewsItems,
+    },
   };
 }

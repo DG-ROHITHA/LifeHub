@@ -232,6 +232,14 @@ export function SettingsPage() {
               <span className={styles.statLabel}>Journal entries</span>
               <strong className={styles.statNumber}>{stats.counts.journalEntries}</strong>
             </div>
+            <div className={styles.statTile}>
+              <span className={styles.statLabel}>Saved articles</span>
+              <strong className={styles.statNumber}>{stats.counts.savedArticles}</strong>
+            </div>
+            <div className={styles.statTile}>
+              <span className={styles.statLabel}>Saved books</span>
+              <strong className={styles.statNumber}>{stats.counts.savedBooks}</strong>
+            </div>
           </div>
         )}
 
