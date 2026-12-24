@@ -1,21 +1,26 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Brain,
   CheckCircle2,
   ChefHat,
   Compass,
   HelpCircle,
   Palette,
+  Pause,
+  Play,
   RefreshCw,
+  RotateCcw,
   Sparkles,
   Volume2,
   VolumeX,
   XCircle,
+  Zap,
 } from 'lucide-react';
 import { safeExternalHref } from '../../core/security/sanitize';
 import { StatusBadge } from '../../shared/components/StatusBadge';
 import styles from './CuriosityLabPage.module.css';
 
-type LabTab = 'trivia' | 'recipe' | 'art' | 'sound';
+type LabTab = 'brain' | 'speed' | 'trivia' | 'recipe' | 'art' | 'sound';
 
 interface TriviaQuestion {
   category: string;
@@ -44,6 +49,16 @@ interface Artwork {
   imageUrl?: string;
 }
 
+const STROOP_COLORS = [
+  { name: 'Sage', hex: '#46704e' },
+  { name: 'Terracotta', hex: '#b86f52' },
+  { name: 'Sky', hex: '#466f85' },
+  { name: 'Honey', hex: '#b5843b' },
+] as const;
+
+const DEFAULT_PASSAGE =
+  'Deep focus is a skill you build like a muscle. When you read one word at a time without jumping back or checking notifications, your brain processes ideas faster and remembers more with less mental fatigue.';
+
 function decodeHtmlEntities(input: string): string {
   if (typeof document === 'undefined') return input;
   const el = document.createElement('textarea');
@@ -51,8 +66,75 @@ function decodeHtmlEntities(input: string): string {
   return el.value;
 }
 
+function makeStroopRound() {
+  const wordIdx = Math.floor(Math.random() * STROOP_COLORS.length);
+  let inkIdx = Math.floor(Math.random() * STROOP_COLORS.length);
+  if (inkIdx === wordIdx) {
+    inkIdx = (inkIdx + 1) % STROOP_COLORS.length;
+  }
+  return {
+    word: STROOP_COLORS[wordIdx].name,
+    inkName: STROOP_COLORS[inkIdx].name,
+    inkHex: STROOP_COLORS[inkIdx].hex,
+  };
+}
+
+function makeMathRound() {
+  const ops = ['+', '-', '×'] as const;
+  const op = ops[Math.floor(Math.random() * ops.length)];
+  const a = op === '×' ? 3 + Math.floor(Math.random() * 11) : 12 + Math.floor(Math.random() * 45);
+  const b = op === '×' ? 3 + Math.floor(Math.random() * 9) : 5 + Math.floor(Math.random() * 35);
+  const answer = op === '+' ? a + b : op === '-' ? a - b : a * b;
+  const options = new Set<number>([answer]);
+  while (options.size < 4) {
+    const delta = (Math.floor(Math.random() * 9) + 1) * (Math.random() < 0.5 ? -1 : 1);
+    options.add(answer + delta);
+  }
+  return {
+    prompt: `${a} ${op} ${b} = ?`,
+    answer,
+    options: Array.from(options).sort(() => Math.random() - 0.5),
+  };
+}
+
 export function CuriosityLabPage() {
-  const [tab, setTab] = useState<LabTab>('trivia');
+  const [tab, setTab] = useState<LabTab>('brain');
+
+  // Brain Gym (Stroop + Mental Math)
+  const [brainMode, setBrainMode] = useState<'stroop' | 'math'>('stroop');
+  const [stroop, setStroop] = useState(() => makeStroopRound());
+  const [mathRound, setMathRound] = useState(() => makeMathRound());
+  const [brainStreak, setBrainStreak] = useState(0);
+  const [brainBest, setBrainBest] = useState<number>(() => {
+    try {
+      return Number(window.localStorage.getItem('lifehub.brain.best') ?? '0') || 0;
+    } catch {
+      return 0;
+    }
+  });
+  const [brainFeedback, setBrainFeedback] = useState<string | null>(null);
+
+  // Speed Reader (RSVP)
+  const [passage, setPassage] = useState(DEFAULT_PASSAGE);
+  const [wpm, setWpm] = useState(280);
+  const [wordIndex, setWordIndex] = useState(0);
+  const [rsvpPlaying, setRsvpPlaying] = useState(false);
+  const words = useMemo(() => passage.trim().split(/\s+/).filter(Boolean), [passage]);
+
+  useEffect(() => {
+    if (!rsvpPlaying || words.length === 0) return;
+    const msPerWord = Math.max(80, Math.round(60000 / wpm));
+    const timer = window.setInterval(() => {
+      setWordIndex((prev) => {
+        if (prev >= words.length - 1) {
+          setRsvpPlaying(false);
+          return prev;
+        }
+        return prev + 1;
+      });
+    }, msPerWord);
+    return () => window.clearInterval(timer);
+  }, [rsvpPlaying, wpm, words.length]);
 
   // Trivia state
   const [trivia, setTrivia] = useState<TriviaQuestion | null>(null);
@@ -71,7 +153,7 @@ export function CuriosityLabPage() {
   const [artLoading, setArtLoading] = useState(false);
   const [artError, setArtError] = useState<string | null>(null);
 
-  // Offline Ambient Sound Generator (Web Audio API — zero network needed!)
+  // Offline Ambient Sound Generator
   const [soundPlaying, setSoundPlaying] = useState<'rain' | 'brown' | null>(null);
   const [volume, setVolume] = useState(0.35);
   const audioCtxRef = useRef<AudioContext | null>(null);
@@ -102,7 +184,9 @@ export function CuriosityLabPage() {
     }
     stopSound();
 
-    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!AudioCtx) return;
 
     const ctx = new AudioCtx();
@@ -118,7 +202,6 @@ export function CuriosityLabPage() {
         lastOut = data[i];
         data[i] *= 3.2;
       } else {
-        // Softer filtered rain hiss
         data[i] = (lastOut + 0.08 * white) / 1.08;
         lastOut = data[i];
         data[i] *= 1.8;
@@ -153,6 +236,25 @@ export function CuriosityLabPage() {
     }
   };
 
+  const recordBrainWin = () => {
+    const next = brainStreak + 1;
+    setBrainStreak(next);
+    setBrainFeedback('Sharp! +1 streak');
+    if (next > brainBest) {
+      setBrainBest(next);
+      try {
+        window.localStorage.setItem('lifehub.brain.best', String(next));
+      } catch {
+        // Ignore storage errors
+      }
+    }
+  };
+
+  const recordBrainMiss = (correctLabel: string) => {
+    setBrainStreak(0);
+    setBrainFeedback(`Missed — answer was ${correctLabel}`);
+  };
+
   const loadTrivia = useCallback(async () => {
     setTriviaLoading(true);
     setTriviaError(null);
@@ -185,7 +287,7 @@ export function CuriosityLabPage() {
         options,
       });
     } catch {
-      setTriviaError('Could not load live trivia (needs internet). Try the Offline Sound Mixer tab!');
+      setTriviaError('Could not load live trivia (needs internet). Try Brain Gym or Speed Reader!');
     } finally {
       setTriviaLoading(false);
     }
@@ -287,19 +389,39 @@ export function CuriosityLabPage() {
     <div className={styles.page}>
       <section className={styles.intro}>
         <div>
-          <h2 className={styles.heading}>Curiosity Lab</h2>
+          <h2 className={styles.heading}>Brain &amp; Curiosity Lab</h2>
           <p className={styles.subtitle}>
-            Replace mindless scrolling with live brain teasers, real world recipes, museum art, and
-            an offline cozy sound generator.
+            Train focus, reading speed, and mental agility offline — or explore live trivia,
+            world recipes, and museum art.
           </p>
         </div>
         <StatusBadge tone="brand">
           <Sparkles size={12} aria-hidden="true" />
-          Live &amp; Ad-Free
+          Self-Improvement
         </StatusBadge>
       </section>
 
       <div className={styles.tabs} role="tablist" aria-label="Curiosity Lab sections">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'brain'}
+          className={`${styles.tabBtn} ${tab === 'brain' ? styles.tabBtnActive : ''}`}
+          onClick={() => setTab('brain')}
+        >
+          <Brain size={15} aria-hidden="true" />
+          Brain Gym
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'speed'}
+          className={`${styles.tabBtn} ${tab === 'speed' ? styles.tabBtnActive : ''}`}
+          onClick={() => setTab('speed')}
+        >
+          <Zap size={15} aria-hidden="true" />
+          Speed Reader
+        </button>
         <button
           type="button"
           role="tab"
@@ -308,7 +430,7 @@ export function CuriosityLabPage() {
           onClick={() => setTab('trivia')}
         >
           <HelpCircle size={15} aria-hidden="true" />
-          Live Trivia
+          Trivia
         </button>
         <button
           type="button"
@@ -318,7 +440,7 @@ export function CuriosityLabPage() {
           onClick={() => setTab('recipe')}
         >
           <ChefHat size={15} aria-hidden="true" />
-          Random Recipe
+          Recipes
         </button>
         <button
           type="button"
@@ -338,9 +460,161 @@ export function CuriosityLabPage() {
           onClick={() => setTab('sound')}
         >
           <Compass size={15} aria-hidden="true" />
-          Focus Sounds (Offline)
+          Focus Sounds
         </button>
       </div>
+
+      {tab === 'brain' && (
+        <section className={styles.card} aria-label="Brain Gym">
+          <div className={styles.headerRow}>
+            <div className={styles.buttonRow}>
+              <button
+                type="button"
+                className={brainMode === 'stroop' ? styles.primaryBtn : styles.secondaryBtn}
+                onClick={() => {
+                  setBrainMode('stroop');
+                  setBrainFeedback(null);
+                }}
+              >
+                Focus Color Trap (Stroop)
+              </button>
+              <button
+                type="button"
+                className={brainMode === 'math' ? styles.primaryBtn : styles.secondaryBtn}
+                onClick={() => {
+                  setBrainMode('math');
+                  setBrainFeedback(null);
+                }}
+              >
+                Mental Math Sprint
+              </button>
+            </div>
+            <div className={styles.buttonRow}>
+              <StatusBadge tone="brand">Streak: {brainStreak}</StatusBadge>
+              <StatusBadge tone="info">Best: {brainBest}</StatusBadge>
+            </div>
+          </div>
+
+          {brainMode === 'stroop' ? (
+            <div className={styles.stack}>
+              <p className={styles.hint}>
+                Tap the <strong>INK COLOR</strong> of the word below — ignore what the word spells!
+              </p>
+              <div className={styles.stroopWord} style={{ color: stroop.inkHex }}>
+                {stroop.word}
+              </div>
+              <div className={styles.colorGrid}>
+                {STROOP_COLORS.map((c) => (
+                  <button
+                    key={c.name}
+                    type="button"
+                    className={styles.secondaryBtn}
+                    style={{ borderLeft: `6px solid ${c.hex}`, justifyContent: 'flex-start' }}
+                    onClick={() => {
+                      if (c.name === stroop.inkName) recordBrainWin();
+                      else recordBrainMiss(stroop.inkName);
+                      setStroop(makeStroopRound());
+                    }}
+                  >
+                    {c.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div className={styles.stack}>
+              <p className={styles.hint}>Solve cleanly in your head without a calculator:</p>
+              <div className={styles.stroopWord}>{mathRound.prompt}</div>
+              <div className={styles.colorGrid}>
+                {mathRound.options.map((opt) => (
+                  <button
+                    key={opt}
+                    type="button"
+                    className={styles.secondaryBtn}
+                    style={{ fontSize: '1.1rem', padding: '0.85rem' }}
+                    onClick={() => {
+                      if (opt === mathRound.answer) recordBrainWin();
+                      else recordBrainMiss(String(mathRound.answer));
+                      setMathRound(makeMathRound());
+                    }}
+                  >
+                    {opt}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {brainFeedback && <p className={styles.hint}>{brainFeedback}</p>}
+        </section>
+      )}
+
+      {tab === 'speed' && (
+        <section className={styles.card} aria-label="Speed Reader Trainer">
+          <div className={styles.headerRow}>
+            <strong>Paced Speed Reader ({wpm} WPM)</strong>
+            <StatusBadge tone="info">
+              Word {Math.min(wordIndex + 1, words.length)} / {words.length}
+            </StatusBadge>
+          </div>
+          <p className={styles.hint}>
+            Keep your eyes centered on the box below and let words flow one at a time to stop
+            backtracking and train reading speed.
+          </p>
+
+          <div className={styles.rsvpBox}>
+            <span className={styles.rsvpWord}>{words[wordIndex] ?? 'Done!'}</span>
+          </div>
+
+          <div className={styles.buttonRow}>
+            <button
+              type="button"
+              className={styles.primaryBtn}
+              onClick={() => {
+                if (wordIndex >= words.length - 1) setWordIndex(0);
+                setRsvpPlaying((p) => !p);
+              }}
+            >
+              {rsvpPlaying ? <Pause size={15} aria-hidden="true" /> : <Play size={15} aria-hidden="true" />}
+              {rsvpPlaying ? 'Pause' : 'Start'}
+            </button>
+            <button
+              type="button"
+              className={styles.secondaryBtn}
+              onClick={() => {
+                setRsvpPlaying(false);
+                setWordIndex(0);
+              }}
+            >
+              <RotateCcw size={15} aria-hidden="true" />
+              Restart
+            </button>
+            <label className={styles.hint} style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', flex: 1, minWidth: '180px' }}>
+              Speed
+              <input
+                type="range"
+                min={180}
+                max={600}
+                step={20}
+                value={wpm}
+                onChange={(e) => setWpm(Number(e.target.value))}
+                style={{ flex: 1 }}
+              />
+            </label>
+          </div>
+
+          <textarea
+            className={styles.textarea}
+            value={passage}
+            onChange={(e) => {
+              setRsvpPlaying(false);
+              setWordIndex(0);
+              setPassage(e.target.value);
+            }}
+            placeholder="Paste any paragraph or study notes here to practice speed reading..."
+          />
+        </section>
+      )}
 
       {tab === 'trivia' && (
         <section className={styles.card} aria-label="Live trivia">
@@ -486,7 +760,7 @@ export function CuriosityLabPage() {
             </StatusBadge>
           </div>
           <p className={styles.hint}>
-            Synthesized live on your device using Web Audio — zero audio files downloaded, zero ads,
+            Synthesized live on your phone using Web Audio — zero audio files downloaded, zero ads,
             works completely offline while reading or studying.
           </p>
 

@@ -321,42 +321,41 @@ export function SettingsPage() {
             <ShieldCheck size={18} aria-hidden="true" />
             <h3 className={styles.cardTitle}>Privacy &amp; Security Baseline</h3>
           </div>
-          <StatusBadge tone="success">Milestone 2</StatusBadge>
+          <StatusBadge tone="success">Active</StatusBadge>
         </div>
         <ul className={styles.factList}>
-          <li>No backend server is connected and no analytics scripts are included.</li>
-          <li>No API keys, passwords, or private tokens are stored in app code.</li>
+          <li>All personal data stays locally on your device — zero cloud accounts or tracking.</li>
+          <li>No API keys, passwords, or analytics scripts are included.</li>
           <li>
-            HTML sanitization (DOMPurify), safe URL checks, and file validation helpers are in place
-            and unit-tested before we accept user documents.
+            Downloaded documents and articles are sanitized before rendering so no embedded scripts
+            can execute.
           </li>
           <li>Backup imports strictly validate file size, JSON format, and every record field.</li>
         </ul>
       </section>
 
-      <section className={styles.card} aria-label="Android app packaging">
+      <section className={styles.card} aria-label="Android app permissions">
         <div className={styles.cardHeader}>
           <div className={styles.cardTitleGroup}>
             <Smartphone size={18} aria-hidden="true" />
-            <h3 className={styles.cardTitle}>Android APK &amp; Permissions</h3>
+            <h3 className={styles.cardTitle}>Permissions &amp; Privacy</h3>
           </div>
-          <StatusBadge tone="success">Capacitor Ready</StatusBadge>
+          <StatusBadge tone="brand">Minimal</StatusBadge>
         </div>
         <p className={styles.cardDesc}>
-          LifeHub is configured as an Android project (<code>app.lifehub.personal</code>) using
-          Capacitor with HTTPS scheme, cleartext HTTP disabled, and automatic cloud backup turned
-          off (<code>allowBackup=false</code>) so your data stays yours.
+          LifeHub only requests permissions when a feature needs them:
         </p>
         <ul className={styles.factList}>
           <li>
-            <strong>INTERNET:</strong> Required by Capacitor runtime and future online feeds/books.
+            <strong>INTERNET:</strong> Used for Live Trivia, Recipes, Art, Free Books, News, and
+            peer-to-peer pairing.
           </li>
           <li>
-            <strong>CAMERA (optional, runtime prompt):</strong> Only requested when you tap{' '}
-            <em>Start Camera Scan</em> inside QR Code Studio.
+            <strong>CAMERA (optional, on-demand):</strong> Only used when you tap{' '}
+            <em>Scan QR</em> or <em>Enable Air Gesture</em>.
           </li>
           <li>
-            No contacts, location, call log, SMS, or broad storage permissions are requested.
+            Zero contacts, location, call log, SMS, or background storage permissions.
           </li>
         </ul>
       </section>

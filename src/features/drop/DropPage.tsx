@@ -108,12 +108,12 @@ export function DropPage() {
     if (!canvas || !pinCode) return;
     QRCode.toCanvas(
       canvas,
-      `${PEER_PREFIX}${pinCode}`,
+      pinCode,
       {
-        width: 200,
-        margin: 2,
+        width: 220,
+        margin: 4,
         errorCorrectionLevel: 'M',
-        color: { dark: '#2f2620', light: '#ffffff' },
+        color: { dark: '#000000', light: '#ffffff' },
       },
       () => {
         // Ignore non-fatal canvas draw issues
@@ -450,12 +450,21 @@ export function DropPage() {
               {pinCode && (
                 <div className={styles.qrWrap}>
                   <div className={styles.qrBox}>
-                    <canvas ref={qrCanvasRef} aria-label="6-digit pairing QR code" />
+                    <canvas
+                      ref={qrCanvasRef}
+                      aria-label="6-digit pairing QR code"
+                      style={{
+                        width: '220px',
+                        height: '220px',
+                        display: 'block',
+                        imageRendering: 'pixelated',
+                      }}
+                    />
                   </div>
                   <div style={{ flex: 1, minWidth: '200px', display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
                     <span className={styles.hint}>
-                      On the receiving phone, open <strong>LifeHub → Drop → Receive</strong> and
-                      either scan this QR or type the PIN:
+                      On the other phone, open <strong>LifeHub → Drop → Receive</strong> and tap{' '}
+                      <strong>Scan QR</strong> (or type this 6-digit PIN):
                     </span>
                     <div
                       style={{

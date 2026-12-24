@@ -69,12 +69,41 @@ export function QrScannerPanel({ title, onScan, onClose }: QrScannerPanelProps) 
       video.srcObject = stream;
       await video.play();
 
+      const BarcodeDetectorCtor = (
+        window as unknown as {
+          BarcodeDetector?: new (opts: { formats: string[] }) => {
+            detect: (src: HTMLVideoElement) => Promise<Array<{ rawValue?: string }>>;
+          };
+        }
+      ).BarcodeDetector;
+      const detector = BarcodeDetectorCtor
+        ? new BarcodeDetectorCtor({ formats: ['qr_code'] })
+        : null;
+
       const scanFrame = () => {
         const currentVideo = videoRef.current;
         const canvas = canvasRef.current;
         if (!currentVideo || !canvas || !streamRef.current) return;
 
         if (currentVideo.readyState >= currentVideo.HAVE_ENOUGH_DATA) {
+          if (detector) {
+            void detector
+              .detect(currentVideo)
+              .then((codes) => {
+                const value = codes[0]?.rawValue;
+                if (value && streamRef.current) {
+                  stopCamera();
+                  onScan(value);
+                } else if (streamRef.current) {
+                  rafRef.current = requestAnimationFrame(scanFrame);
+                }
+              })
+              .catch(() => {
+                if (streamRef.current) rafRef.current = requestAnimationFrame(scanFrame);
+              });
+            return;
+          }
+
           canvas.width = currentVideo.videoWidth;
           canvas.height = currentVideo.videoHeight;
           const ctx = canvas.getContext('2d', { willReadFrequently: true });
@@ -82,7 +111,7 @@ export function QrScannerPanel({ title, onScan, onClose }: QrScannerPanelProps) 
             ctx.drawImage(currentVideo, 0, 0, canvas.width, canvas.height);
             const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
             const decoded = jsQR(imgData.data, imgData.width, imgData.height, {
-              inversionAttempts: 'dontInvert',
+              inversionAttempts: 'attemptBoth',
             });
             if (decoded) {
               stopCamera();
