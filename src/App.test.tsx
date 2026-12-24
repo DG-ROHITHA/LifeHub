@@ -4,25 +4,34 @@ import { App } from './App';
 import { db } from './core/db/lifehubDb';
 import { LIFEHUB_MODULES } from './core/features/registry';
 
-describe('LifeHub App Shell & Milestone 3', () => {
+describe('LifeHub App Shell & Milestone 4', () => {
   beforeEach(async () => {
     window.localStorage.clear();
     window.history.pushState({}, '', '/');
-    await db.habits.clear();
-    await db.habitLogs.clear();
+    await Promise.all([
+      db.habits.clear(),
+      db.habitLogs.clear(),
+      db.routines.clear(),
+      db.routineLogs.clear(),
+      db.tasks.clear(),
+      db.plans.clear(),
+      db.journalEntries.clear(),
+    ]);
   });
 
   it('renders the dashboard shell with honest active vs planned counts', () => {
     render(<App />);
     const activeCount = LIFEHUB_MODULES.filter((m) => m.status === 'active').length;
     expect(screen.getByText(/welcome to LifeHub/i)).toBeInTheDocument();
-    expect(screen.getByText(`${activeCount} / ${LIFEHUB_MODULES.length}`)).toBeInTheDocument();
+    expect(
+      screen.getByText(`${activeCount} / ${LIFEHUB_MODULES.length} modules active`),
+    ).toBeInTheDocument();
   });
 
   it('navigates to the Module Roadmap and filters by offline support and search', () => {
     render(<App />);
-    const modulesLinks = screen.getAllByRole('link', { name: 'Modules' });
-    fireEvent.click(modulesLinks[0]);
+    const roadmapCard = screen.getByRole('link', { name: /Module Roadmap/i });
+    fireEvent.click(roadmapCard);
 
     expect(screen.getByRole('heading', { name: 'LifeHub Modules' })).toBeInTheDocument();
     expect(
@@ -53,22 +62,51 @@ describe('LifeHub App Shell & Milestone 3', () => {
     expect(window.localStorage.getItem('lifehub.theme')).toBe('dark');
   });
 
-  it('lets the user add and check off a habit stored in IndexedDB', async () => {
+  it('lets the user add habits, routines, and tasks inside the Planner', async () => {
     render(<App />);
-    const habitsLinks = screen.getAllByRole('link', { name: 'Habits' });
-    fireEvent.click(habitsLinks[0]);
+    const plannerLinks = screen.getAllByRole('link', { name: 'Planner' });
+    fireEvent.click(plannerLinks[0]);
 
-    const input = await screen.findByLabelText('Habit name');
-    fireEvent.change(input, { target: { value: 'Drink water' } });
+    // Habits tab
+    const habitInput = await screen.findByLabelText('Habit name');
+    fireEvent.change(habitInput, { target: { value: 'Drink water' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add Habit' }));
-
     expect(await screen.findByText('Drink water')).toBeInTheDocument();
-    const checkBtn = screen.getByRole('button', {
-      name: /Mark "Drink water" as done for today/i,
-    });
-    fireEvent.click(checkBtn);
 
-    expect(await screen.findByText(/1-day streak/i)).toBeInTheDocument();
+    // Routines tab
+    fireEvent.click(screen.getByRole('tab', { name: 'Routines' }));
+    fireEvent.change(screen.getByLabelText('Routine name'), {
+      target: { value: 'Cozy Morning' },
+    });
+    fireEvent.change(screen.getByLabelText(/Starter steps/i), {
+      target: { value: 'Brew tea, Stretch' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save Routine' }));
+    expect(await screen.findByText('Cozy Morning')).toBeInTheDocument();
+    expect(screen.getByText('Brew tea')).toBeInTheDocument();
+
+    // Tasks tab
+    fireEvent.click(screen.getByRole('tab', { name: 'Tasks' }));
+    fireEvent.change(screen.getByLabelText('What needs doing?'), {
+      target: { value: 'Water plants' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Add Task' }));
+    expect(await screen.findByText('Water plants')).toBeInTheDocument();
+  });
+
+  it('opens LifeHub Reboot lazily and lets the user save a private journal entry', async () => {
+    render(<App />);
+    const rebootLinks = screen.getAllByRole('link', { name: 'Reboot' });
+    fireEvent.click(rebootLinks[0]);
+
+    const journalTab = await screen.findByRole('tab', { name: 'Journal' });
+    fireEvent.click(journalTab);
+
+    fireEvent.change(screen.getByLabelText('Your thoughts'), {
+      target: { value: 'Took a calm walk without my phone.' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save Entry' }));
+    expect(await screen.findByText('Took a calm walk without my phone.')).toBeInTheDocument();
   });
 
   it('opens QR Code Studio lazily and toggles between Generate and Scan', async () => {

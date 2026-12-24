@@ -2,6 +2,8 @@ export type OfflineCapability = 'offline' | 'hybrid' | 'online';
 
 export type ModuleStatus = 'active' | 'planned';
 
+export type ModuleAccent = 'sage' | 'terracotta' | 'lavender' | 'honey' | 'sky' | 'rose';
+
 export type ModuleCategory =
   | 'Core'
   | 'Everyday'
@@ -14,6 +16,7 @@ export interface LifeHubModule {
   name: string;
   description: string;
   category: ModuleCategory;
+  accent: ModuleAccent;
   offline: OfflineCapability;
   milestone: number;
   status: ModuleStatus;
@@ -30,6 +33,7 @@ export const LIFEHUB_MODULES: LifeHubModule[] = [
     name: 'Personal Dashboard',
     description: 'Your calm home screen with daily summaries, live device status, and quick links.',
     category: 'Core',
+    accent: 'sage',
     offline: 'offline',
     milestone: 1,
     status: 'active',
@@ -37,9 +41,11 @@ export const LIFEHUB_MODULES: LifeHubModule[] = [
   },
   {
     id: 'habits',
-    name: 'Habits & Routines',
-    description: 'Track daily habits, streaks, and simple routines stored privately on your device.',
+    name: 'Habits, Routines & Planner',
+    description:
+      'Daily habits with streaks, step-by-step routines, prioritized tasks, and milestone plans stored offline.',
     category: 'Everyday',
+    accent: 'sage',
     offline: 'offline',
     milestone: 3,
     status: 'active',
@@ -50,6 +56,7 @@ export const LIFEHUB_MODULES: LifeHubModule[] = [
     name: 'QR Code Studio',
     description: 'Generate and scan QR codes completely locally with no internet required.',
     category: 'Utilities',
+    accent: 'sky',
     offline: 'offline',
     milestone: 3,
     status: 'active',
@@ -59,17 +66,20 @@ export const LIFEHUB_MODULES: LifeHubModule[] = [
     id: 'reboot',
     name: 'LifeHub Reboot',
     description:
-      'Enjoyable alternatives to mindless scrolling: sketching, journaling, puzzles, cooking, exercise, and creative challenges.',
+      'Enjoyable alternatives to mindless scrolling: idea deck, focus timer, sketch pad, private journal, and memory puzzle.',
     category: 'Everyday',
+    accent: 'terracotta',
     offline: 'offline',
     milestone: 4,
-    status: 'planned',
+    status: 'active',
+    route: '/reboot',
   },
   {
     id: 'document-reader',
     name: 'Universal Document Reader',
     description: 'Safely view PDF, DOCX, XLSX, CSV, PPTX (preview), images, and common media files.',
     category: 'Files & Media',
+    accent: 'honey',
     offline: 'offline',
     milestone: 6,
     status: 'planned',
@@ -79,6 +89,7 @@ export const LIFEHUB_MODULES: LifeHubModule[] = [
     name: 'LifeHub Drop',
     description: 'Direct peer-to-peer file transfers over local Wi-Fi using QR-code WebRTC pairing.',
     category: 'Files & Media',
+    accent: 'sky',
     offline: 'hybrid',
     milestone: 7,
     status: 'planned',
@@ -88,6 +99,7 @@ export const LIFEHUB_MODULES: LifeHubModule[] = [
     name: 'Media Hub',
     description: 'Play local audio, video, and music, plus save podcast episodes for offline listening.',
     category: 'Files & Media',
+    accent: 'rose',
     offline: 'hybrid',
     milestone: 8,
     status: 'planned',
@@ -97,6 +109,7 @@ export const LIFEHUB_MODULES: LifeHubModule[] = [
     name: 'Voice Recorder & Transcription',
     description: 'Record audio notes offline, with optional transcription when supported.',
     category: 'Utilities',
+    accent: 'rose',
     offline: 'hybrid',
     milestone: 8,
     status: 'planned',
@@ -106,6 +119,7 @@ export const LIFEHUB_MODULES: LifeHubModule[] = [
     name: 'Read-It-Later Library',
     description: 'Save articles and pasted text for distraction-free offline reading.',
     category: 'Learning & News',
+    accent: 'lavender',
     offline: 'hybrid',
     milestone: 9,
     status: 'planned',
@@ -115,6 +129,7 @@ export const LIFEHUB_MODULES: LifeHubModule[] = [
     name: 'Books & Learning',
     description: 'Discover legally free public-domain books and read downloaded copies offline.',
     category: 'Learning & News',
+    accent: 'honey',
     offline: 'hybrid',
     milestone: 9,
     status: 'planned',
@@ -124,6 +139,7 @@ export const LIFEHUB_MODULES: LifeHubModule[] = [
     name: 'World & Tech News',
     description: 'Follow open RSS feeds with readable articles and optional built-in audio narration.',
     category: 'Learning & News',
+    accent: 'terracotta',
     offline: 'hybrid',
     milestone: 9,
     status: 'planned',
@@ -133,6 +149,7 @@ export const LIFEHUB_MODULES: LifeHubModule[] = [
     name: 'Study & Research Assistant',
     description: 'Local notes, spaced-repetition flashcards, Pomodoro focus timer, and fast search.',
     category: 'Learning & News',
+    accent: 'lavender',
     offline: 'offline',
     milestone: 10,
     status: 'planned',
@@ -142,6 +159,7 @@ export const LIFEHUB_MODULES: LifeHubModule[] = [
     name: 'Translation Hub',
     description: 'Practical text translation with clear notes on free-tier and offline options.',
     category: 'Utilities',
+    accent: 'sky',
     offline: 'online',
     milestone: 10,
     status: 'planned',

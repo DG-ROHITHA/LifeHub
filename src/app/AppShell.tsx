@@ -8,6 +8,7 @@ import {
   Moon,
   QrCode,
   Settings,
+  Sparkles,
   Sun,
   Wifi,
   WifiOff,
@@ -17,17 +18,27 @@ import { useOnlineStatus } from '../shared/hooks/useOnlineStatus';
 import { StatusBadge } from '../shared/components/StatusBadge';
 import styles from './AppShell.module.css';
 
-const NAV_ITEMS = [
-  { to: '/', label: 'Home', mobileLabel: 'Home', icon: Home, end: true },
-  { to: '/habits', label: 'Habits', mobileLabel: 'Habits', icon: CheckSquare, end: false },
-  { to: '/qr-studio', label: 'QR Studio', mobileLabel: 'QR', icon: QrCode, end: false },
-  { to: '/roadmap', label: 'Modules', mobileLabel: 'Modules', icon: Layers, end: false },
-  { to: '/settings', label: 'Settings', mobileLabel: 'Settings', icon: Settings, end: false },
+const SIDEBAR_ITEMS = [
+  { to: '/', label: 'Home', icon: Home, end: true },
+  { to: '/habits', label: 'Planner', icon: CheckSquare, end: false },
+  { to: '/reboot', label: 'Reboot', icon: Sparkles, end: false },
+  { to: '/qr-studio', label: 'QR Studio', icon: QrCode, end: false },
+  { to: '/roadmap', label: 'Modules', icon: Layers, end: false },
+  { to: '/settings', label: 'Settings', icon: Settings, end: false },
+] as const;
+
+const MOBILE_ITEMS = [
+  { to: '/', label: 'Home', icon: Home, end: true },
+  { to: '/habits', label: 'Planner', icon: CheckSquare, end: false },
+  { to: '/reboot', label: 'Reboot', icon: Sparkles, end: false },
+  { to: '/qr-studio', label: 'QR', icon: QrCode, end: false },
+  { to: '/settings', label: 'Settings', icon: Settings, end: false },
 ] as const;
 
 function getPageTitle(pathname: string): string {
   if (pathname === '/') return 'Personal Dashboard';
-  if (pathname.startsWith('/habits')) return 'Habits & Routines';
+  if (pathname.startsWith('/habits')) return 'Habits, Routines & Planner';
+  if (pathname.startsWith('/reboot')) return 'LifeHub Reboot';
   if (pathname.startsWith('/qr-studio')) return 'QR Code Studio';
   if (pathname.startsWith('/roadmap')) return 'Module Roadmap';
   if (pathname.startsWith('/settings')) return 'Settings';
@@ -49,12 +60,12 @@ export function AppShell({ children }: { children: ReactNode }) {
           </span>
           <div>
             <div className={styles.brandName}>LifeHub</div>
-            <div className={styles.brandTag}>Local-First Personal App</div>
+            <div className={styles.brandTag}>Cozy Local-First Hub</div>
           </div>
         </div>
 
         <nav className={styles.sidebarNav}>
-          {NAV_ITEMS.map(({ to, label, icon: Icon, end }) => (
+          {SIDEBAR_ITEMS.map(({ to, label, icon: Icon, end }) => (
             <NavLink
               key={to}
               to={to}
@@ -70,9 +81,9 @@ export function AppShell({ children }: { children: ReactNode }) {
         </nav>
 
         <div className={styles.sidebarFooter}>
-          <span className={styles.sidebarFooterTitle}>Milestone 3 of 11</span>
+          <span className={styles.sidebarFooterTitle}>Milestone 4 of 11</span>
           <span className={styles.sidebarFooterText}>
-            Habits &amp; QR Studio are live offline. No backend connected and no tracking scripts.
+            Cozy theme, full Planner, and LifeHub Reboot are live offline. Zero tracking.
           </span>
         </div>
       </aside>
@@ -114,7 +125,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       </div>
 
       <nav className={styles.bottomNav} aria-label="Mobile navigation">
-        {NAV_ITEMS.map(({ to, mobileLabel, icon: Icon, end }) => (
+        {MOBILE_ITEMS.map(({ to, label, icon: Icon, end }) => (
           <NavLink
             key={to}
             to={to}
@@ -124,7 +135,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             }
           >
             <Icon size={20} aria-hidden="true" />
-            <span>{mobileLabel}</span>
+            <span>{label}</span>
           </NavLink>
         ))}
       </nav>

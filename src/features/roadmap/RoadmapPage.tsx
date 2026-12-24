@@ -97,6 +97,7 @@ export function RoadmapPage() {
             <article
               key={mod.id}
               className={`${styles.card} ${mod.status === 'active' ? styles.cardActive : ''}`}
+              style={{ borderTop: `3px solid var(--accent-${mod.accent})` }}
             >
               <div className={styles.cardHeader}>
                 <div>

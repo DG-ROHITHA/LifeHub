@@ -1,44 +1,59 @@
-/* Global Design Tokens for LifeHub
- * Plain CSS Variables make theming (Light/Dark) instant, fast, and easy to read.
+/* Global Design Tokens for LifeHub — Cozy Warm Palette
+ * Light mode: warm linen & parchment with calm sage, terracotta, and lavender accents.
+ * Dark mode: cozy hearth cocoa with soft oat text and gentle muted pastels.
  */
 
 :root {
   color-scheme: light;
 
-  /* Brand Palette — Calm Teal (focused, trustworthy, not flashy) */
-  --color-brand: #0f766e;
-  --color-brand-hover: #115e59;
-  --color-brand-soft: #ccfbf1;
-  --color-brand-soft-text: #115e59;
+  /* Primary Cozy Accent — Calm Sage */
+  --color-brand: #5b7c65;
+  --color-brand-hover: #4a6653;
+  --color-brand-soft: #e5efe6;
+  --color-brand-soft-text: #3b5443;
+
+  /* Per-module cozy accents (used softly on icons, badges & highlights) */
+  --accent-sage: #5b7c65;
+  --accent-sage-soft: #e5efe6;
+  --accent-terracotta: #b86f52;
+  --accent-terracotta-soft: #f7e8e1;
+  --accent-lavender: #7b6b99;
+  --accent-lavender-soft: #eeeaf5;
+  --accent-honey: #b5843b;
+  --accent-honey-soft: #f7efdc;
+  --accent-sky: #557b8e;
+  --accent-sky-soft: #e4eef2;
+  --accent-rose: #a86472;
+  --accent-rose-soft: #f5e6e9;
 
   /* Surfaces */
-  --color-bg: #f6f7f8;
-  --color-surface: #ffffff;
-  --color-surface-elevated: #ffffff;
-  --color-surface-muted: #eef1f3;
+  --color-bg: #f8f3ec;
+  --color-surface: #fffdf9;
+  --color-surface-elevated: #fffdf9;
+  --color-surface-muted: #efe7dc;
 
   /* Borders */
-  --color-border: #dde3e7;
-  --color-border-strong: #c5cfd6;
+  --color-border: #e4d9ca;
+  --color-border-strong: #d3c4b0;
 
   /* Text */
-  --color-text: #132026;
-  --color-text-muted: #52626d;
-  --color-text-subtle: #6e7f8a;
-  --color-text-on-brand: #ffffff;
+  --color-text: #2f2620;
+  --color-text-muted: #65574c;
+  --color-text-subtle: #827366;
+  --color-text-on-brand: #fffdf9;
 
-  /* Status Colors */
-  --color-success: #15803d;
-  --color-success-soft: #dcfce7;
-  --color-warning: #b45309;
-  --color-warning-soft: #fef3c7;
-  --color-info: #0369a1;
-  --color-info-soft: #e0f2fe;
-  --color-danger: #b91c1c;
-  --color-danger-soft: #fee2e2;
+  /* Status Colors (harmonized to warm cozy tones) */
+  --color-success: #46704e;
+  --color-success-soft: #e3f0e5;
+  --color-warning: #9e6b24;
+  --color-warning-soft: #f7ecd6;
+  --color-info: #466f85;
+  --color-info-soft: #e2edf2;
+  --color-danger: #a14b46;
+  --color-danger-soft: #f7e3e1;
 
   /* Typography */
-  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
   /* Spacing scale */
@@ -50,15 +65,15 @@
   --space-6: 1.5rem;
   --space-8: 2rem;
 
-  /* Radii */
-  --radius-sm: 8px;
-  --radius-md: 12px;
-  --radius-lg: 18px;
+  /* Radii (slightly softer & friendlier) */
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
   --radius-full: 9999px;
 
-  /* Shadows */
-  --shadow-sm: 0 1px 2px rgba(19, 32, 38, 0.05);
-  --shadow-md: 0 8px 24px rgba(19, 32, 38, 0.08);
+  /* Warm Shadows */
+  --shadow-sm: 0 2px 6px rgba(64, 45, 30, 0.05);
+  --shadow-md: 0 10px 28px rgba(64, 45, 30, 0.09);
 
   /* Layout measurements */
   --sidebar-width: 248px;
@@ -69,35 +84,48 @@
 [data-theme='dark'] {
   color-scheme: dark;
 
-  --color-brand: #2dd4bf;
-  --color-brand-hover: #5eead4;
-  --color-brand-soft: rgba(45, 212, 191, 0.14);
-  --color-brand-soft-text: #5eead4;
+  --color-brand: #96bda0;
+  --color-brand-hover: #adceb6;
+  --color-brand-soft: rgba(150, 189, 160, 0.16);
+  --color-brand-soft-text: #b7d6bf;
 
-  --color-bg: #0c1215;
-  --color-surface: #131c21;
-  --color-surface-elevated: #182329;
-  --color-surface-muted: #1b272e;
+  --accent-sage: #96bda0;
+  --accent-sage-soft: rgba(150, 189, 160, 0.16);
+  --accent-terracotta: #dfa085;
+  --accent-terracotta-soft: rgba(223, 160, 133, 0.16);
+  --accent-lavender: #b9aad6;
+  --accent-lavender-soft: rgba(185, 170, 214, 0.16);
+  --accent-honey: #dfb774;
+  --accent-honey-soft: rgba(223, 183, 116, 0.16);
+  --accent-sky: #92b8ca;
+  --accent-sky-soft: rgba(146, 184, 202, 0.16);
+  --accent-rose: #d89aa7;
+  --accent-rose-soft: rgba(216, 154, 167, 0.16);
 
-  --color-border: #25333b;
-  --color-border-strong: #32444f;
+  --color-bg: #1b1715;
+  --color-surface: #251f1c;
+  --color-surface-elevated: #2c2521;
+  --color-surface-muted: #302823;
 
-  --color-text: #edf2f4;
-  --color-text-muted: #9fb0ba;
-  --color-text-subtle: #7c909c;
-  --color-text-on-brand: #052e2b;
+  --color-border: #3d332d;
+  --color-border-strong: #4f423b;
 
-  --color-success: #4ade80;
-  --color-success-soft: rgba(74, 222, 128, 0.14);
-  --color-warning: #fbbf24;
-  --color-warning-soft: rgba(251, 191, 36, 0.14);
-  --color-info: #38bdf8;
-  --color-info-soft: rgba(56, 189, 248, 0.14);
-  --color-danger: #f87171;
-  --color-danger-soft: rgba(248, 113, 113, 0.14);
+  --color-text: #f3ebe2;
+  --color-text-muted: #c2b3a6;
+  --color-text-subtle: #9a8b7f;
+  --color-text-on-brand: #1c241d;
 
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
-  --shadow-md: 0 10px 28px rgba(0, 0, 0, 0.45);
+  --color-success: #96c79f;
+  --color-success-soft: rgba(150, 199, 159, 0.16);
+  --color-warning: #e0bb73;
+  --color-warning-soft: rgba(224, 187, 115, 0.16);
+  --color-info: #93bed4;
+  --color-info-soft: rgba(147, 190, 212, 0.16);
+  --color-danger: #e29590;
+  --color-danger-soft: rgba(226, 149, 144, 0.16);
+
+  --shadow-sm: 0 2px 6px rgba(0, 0, 0, 0.28);
+  --shadow-md: 0 12px 30px rgba(0, 0, 0, 0.42);
 }
 
 /* Base Reset */

@@ -12,6 +12,7 @@ import {
 import { useTheme, type ThemePreference } from '../../app/ThemeContext';
 import { getDatabaseStats, type DatabaseStats } from '../../core/db/lifehubDb';
 import {
+  countBackupRecords,
   downloadBackupFile,
   parseAndValidateBackup,
   restoreBackupPayload,
@@ -110,11 +111,7 @@ export function SettingsPage() {
     try {
       const rawText = await file.text();
       const payload = parseAndValidateBackup(rawText);
-      const recordCount =
-        payload.data.settings.length +
-        payload.data.habits.length +
-        payload.data.habitLogs.length +
-        payload.data.journalEntries.length;
+      const recordCount = countBackupRecords(payload);
 
       setPendingBackup({
         fileName: validation.sanitizedName,
@@ -220,8 +217,16 @@ export function SettingsPage() {
               <strong className={styles.statNumber}>{stats.counts.habits}</strong>
             </div>
             <div className={styles.statTile}>
-              <span className={styles.statLabel}>Habit logs</span>
-              <strong className={styles.statNumber}>{stats.counts.habitLogs}</strong>
+              <span className={styles.statLabel}>Routines</span>
+              <strong className={styles.statNumber}>{stats.counts.routines}</strong>
+            </div>
+            <div className={styles.statTile}>
+              <span className={styles.statLabel}>Tasks</span>
+              <strong className={styles.statNumber}>{stats.counts.tasks}</strong>
+            </div>
+            <div className={styles.statTile}>
+              <span className={styles.statLabel}>Plans</span>
+              <strong className={styles.statNumber}>{stats.counts.plans}</strong>
             </div>
             <div className={styles.statTile}>
               <span className={styles.statLabel}>Journal entries</span>

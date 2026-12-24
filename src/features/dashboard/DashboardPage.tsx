@@ -2,21 +2,18 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
+  BookOpen,
   CheckSquare,
-  HardDrive,
   Layers,
-  Palette,
+  ListChecks,
   QrCode,
+  Repeat,
   Settings,
-  ShieldCheck,
-  Wifi,
-  WifiOff,
+  Sparkles,
 } from 'lucide-react';
 import { LIFEHUB_MODULES } from '../../core/features/registry';
 import { db } from '../../core/db/lifehubDb';
 import { isScheduledForDate, toDateKey } from '../habits/habitUtils';
-import { useTheme } from '../../app/ThemeContext';
-import { useOnlineStatus } from '../../shared/hooks/useOnlineStatus';
 import { StatusBadge } from '../../shared/components/StatusBadge';
 import styles from './DashboardPage.module.css';
 
@@ -26,36 +23,58 @@ function getGreeting(hour: number): string {
   return 'Good evening';
 }
 
-interface HabitSummary {
-  doneToday: number;
-  scheduledToday: number;
-  totalActive: number;
+interface DashboardSummary {
+  habitsDone: number;
+  habitsScheduled: number;
+  routineStepsDone: number;
+  routineStepsTotal: number;
+  openTasks: number;
+  activePlans: number;
+  journalCount: number;
 }
 
 export function DashboardPage() {
-  const { preference, resolvedTheme } = useTheme();
-  const isOnline = useOnlineStatus();
-  const [habitSummary, setHabitSummary] = useState<HabitSummary | null>(null);
+  const [summary, setSummary] = useState<DashboardSummary | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     const todayKey = toDateKey();
 
-    Promise.all([db.habits.toArray(), db.habitLogs.where('date').equals(todayKey).toArray()])
-      .then(([habits, todayLogs]) => {
+    Promise.all([
+      db.habits.toArray(),
+      db.habitLogs.where('date').equals(todayKey).toArray(),
+      db.routines.toArray(),
+      db.routineLogs.where('date').equals(todayKey).toArray(),
+      db.tasks.toArray(),
+      db.plans.toArray(),
+      db.journalEntries.count(),
+    ])
+      .then(([habits, habitLogs, routines, routineLogs, tasks, plans, journalCount]) => {
         if (cancelled) return;
-        const active = habits.filter((h) => !h.archived);
-        const scheduled = active.filter((h) => isScheduledForDate(h.frequency, todayKey));
-        const doneIds = new Set(todayLogs.map((l) => l.habitId));
-        const doneToday = scheduled.filter((h) => doneIds.has(h.id)).length;
-        setHabitSummary({
-          doneToday,
-          scheduledToday: scheduled.length,
-          totalActive: active.length,
+        const activeHabits = habits.filter((h) => !h.archived);
+        const scheduled = activeHabits.filter((h) => isScheduledForDate(h.frequency, todayKey));
+        const doneHabitIds = new Set(habitLogs.map((l) => l.habitId));
+        const habitsDone = scheduled.filter((h) => doneHabitIds.has(h.id)).length;
+
+        const doneStepKeys = new Set(routineLogs.map((l) => `${l.routineId}:${l.stepId}`));
+        const routineStepsDone = routines.reduce(
+          (sum, r) => sum + r.steps.filter((s) => doneStepKeys.has(`${r.id}:${s.id}`)).length,
+          0,
+        );
+        const routineStepsTotal = routines.reduce((sum, r) => sum + r.steps.length, 0);
+
+        setSummary({
+          habitsDone,
+          habitsScheduled: scheduled.length,
+          routineStepsDone,
+          routineStepsTotal,
+          openTasks: tasks.filter((t) => !t.completed).length,
+          activePlans: plans.filter((p) => p.status === 'active').length,
+          journalCount,
         });
       })
       .catch(() => {
-        if (!cancelled) setHabitSummary(null);
+        if (!cancelled) setSummary(null);
       });
 
     return () => {
@@ -80,83 +99,103 @@ export function DashboardPage() {
         <span className={styles.dateLabel}>{formattedDate}</span>
         <h2 className={styles.greeting}>{getGreeting(now.getHours())}, welcome to LifeHub.</h2>
         <p className={styles.subtitle}>
-          Your first two offline tools—<strong>Habits &amp; Routines</strong> and{' '}
-          <strong>QR Code Studio</strong>—are now live alongside local IndexedDB storage and JSON
-          backups.
+          A calm, cozy, local-first home for your habits, routines, tasks, plans, creative breaks,
+          and everyday tools—stored privately on your device with zero tracking.
         </p>
       </section>
 
-      <section className={styles.statsGrid} aria-label="System status">
-        <div className={styles.statCard}>
-          <span className={styles.statLabel}>
-            <Layers size={15} aria-hidden="true" />
-            Modules Built
-          </span>
-          <strong className={styles.statValue}>
-            {activeCount} / {totalCount}
-          </strong>
-          <span className={styles.statHint}>Remaining {totalCount - activeCount} are planned</span>
-        </div>
-
-        <div className={styles.statCard}>
+      <section className={styles.statsGrid} aria-label="Daily overview">
+        <div className={styles.statCard} style={{ borderTop: '3px solid var(--accent-sage)' }}>
           <span className={styles.statLabel}>
             <CheckSquare size={15} aria-hidden="true" />
             Habits Today
           </span>
           <strong className={styles.statValue}>
-            {habitSummary ? `${habitSummary.doneToday} / ${habitSummary.scheduledToday}` : '—'}
+            {summary ? `${summary.habitsDone} / ${summary.habitsScheduled}` : '—'}
           </strong>
+          <span className={styles.statHint}>{activeCount} / {totalCount} modules active</span>
+        </div>
+
+        <div className={styles.statCard} style={{ borderTop: '3px solid var(--accent-terracotta)' }}>
+          <span className={styles.statLabel}>
+            <Repeat size={15} aria-hidden="true" />
+            Routine Steps
+          </span>
+          <strong className={styles.statValue}>
+            {summary ? `${summary.routineStepsDone} / ${summary.routineStepsTotal}` : '—'}
+          </strong>
+          <span className={styles.statHint}>Checked off today</span>
+        </div>
+
+        <div className={styles.statCard} style={{ borderTop: '3px solid var(--accent-honey)' }}>
+          <span className={styles.statLabel}>
+            <ListChecks size={15} aria-hidden="true" />
+            Open Tasks
+          </span>
+          <strong className={styles.statValue}>{summary ? summary.openTasks : '—'}</strong>
           <span className={styles.statHint}>
-            {habitSummary
-              ? `${habitSummary.totalActive} active habit(s) saved locally`
-              : 'Loading local habits...'}
+            {summary ? `${summary.activePlans} active plan(s)` : 'Loading...'}
           </span>
         </div>
 
-        <div className={styles.statCard}>
+        <div className={styles.statCard} style={{ borderTop: '3px solid var(--accent-lavender)' }}>
           <span className={styles.statLabel}>
-            {isOnline ? <Wifi size={15} aria-hidden="true" /> : <WifiOff size={15} aria-hidden="true" />}
-            Network
+            <BookOpen size={15} aria-hidden="true" />
+            Journal Entries
           </span>
-          <strong className={styles.statValue}>{isOnline ? 'Online' : 'Offline'}</strong>
-          <span className={styles.statHint}>
-            Theme: {resolvedTheme === 'dark' ? 'Dark' : 'Light'} ({preference})
-          </span>
-        </div>
-
-        <div className={styles.statCard}>
-          <span className={styles.statLabel}>
-            <HardDrive size={15} aria-hidden="true" />
-            Storage Layer
-          </span>
-          <strong className={styles.statValue}>IndexedDB</strong>
-          <span className={styles.statHint}>Dexie v1 ready · JSON backups in Settings</span>
+          <strong className={styles.statValue}>{summary ? summary.journalCount : '—'}</strong>
+          <span className={styles.statHint}>Saved privately offline</span>
         </div>
       </section>
 
       <section className={styles.section} aria-label="Available now">
         <div className={styles.sectionHeader}>
-          <h3 className={styles.sectionTitle}>Available Right Now</h3>
-          <StatusBadge tone="success">Real &amp; Working</StatusBadge>
+          <h3 className={styles.sectionTitle}>Your Cozy Spaces</h3>
+          <StatusBadge tone="success">Offline Ready</StatusBadge>
         </div>
 
         <div className={styles.cardGrid}>
           <Link to="/habits" className={styles.actionCard}>
             <div className={styles.actionHeader}>
-              <span className={styles.actionIcon} aria-hidden="true">
+              <span
+                className={styles.actionIcon}
+                style={{ backgroundColor: 'var(--accent-sage-soft)', color: 'var(--accent-sage)' }}
+                aria-hidden="true"
+              >
                 <CheckSquare size={18} />
               </span>
               <ArrowRight size={16} aria-hidden="true" />
             </div>
-            <h4 className={styles.actionTitle}>Habits &amp; Routines</h4>
+            <h4 className={styles.actionTitle}>Habits, Routines &amp; Planner</h4>
             <p className={styles.actionText}>
-              Track daily habits, view 7-day history, and keep streaks privately on your device.
+              Daily habits, morning/evening routines, prioritized tasks, and milestone plans.
+            </p>
+          </Link>
+
+          <Link to="/reboot" className={styles.actionCard}>
+            <div className={styles.actionHeader}>
+              <span
+                className={styles.actionIcon}
+                style={{ backgroundColor: 'var(--accent-terracotta-soft)', color: 'var(--accent-terracotta)' }}
+                aria-hidden="true"
+              >
+                <Sparkles size={18} />
+              </span>
+              <ArrowRight size={16} aria-hidden="true" />
+            </div>
+            <h4 className={styles.actionTitle}>LifeHub Reboot</h4>
+            <p className={styles.actionText}>
+              Calm breaks with ideas deck, focus timer, sketch pad, journal, and memory puzzle.
             </p>
           </Link>
 
           <Link to="/qr-studio" className={styles.actionCard}>
             <div className={styles.actionHeader}>
-              <span className={styles.actionIcon} aria-hidden="true">
+              <span
+                className={styles.actionIcon}
+                style={{ backgroundColor: 'var(--accent-sky-soft)', color: 'var(--accent-sky)' }}
+                aria-hidden="true"
+              >
                 <QrCode size={18} />
               </span>
               <ArrowRight size={16} aria-hidden="true" />
@@ -169,20 +208,28 @@ export function DashboardPage() {
 
           <Link to="/roadmap" className={styles.actionCard}>
             <div className={styles.actionHeader}>
-              <span className={styles.actionIcon} aria-hidden="true">
+              <span
+                className={styles.actionIcon}
+                style={{ backgroundColor: 'var(--accent-lavender-soft)', color: 'var(--accent-lavender)' }}
+                aria-hidden="true"
+              >
                 <Layers size={18} />
               </span>
               <ArrowRight size={16} aria-hidden="true" />
             </div>
             <h4 className={styles.actionTitle}>Module Roadmap</h4>
             <p className={styles.actionText}>
-              Browse, search, and filter all 13 LifeHub modules by milestone and offline support.
+              Browse, search, and filter all {totalCount} LifeHub modules by milestone and offline support.
             </p>
           </Link>
 
           <Link to="/settings" className={styles.actionCard}>
             <div className={styles.actionHeader}>
-              <span className={styles.actionIcon} aria-hidden="true">
+              <span
+                className={styles.actionIcon}
+                style={{ backgroundColor: 'var(--accent-honey-soft)', color: 'var(--accent-honey)' }}
+                aria-hidden="true"
+              >
                 <Settings size={18} />
               </span>
               <ArrowRight size={16} aria-hidden="true" />
@@ -215,12 +262,6 @@ export function DashboardPage() {
             </article>
           ))}
         </div>
-
-        <p className={styles.statHint} style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-          <Palette size={14} aria-hidden="true" />
-          <ShieldCheck size={14} aria-hidden="true" />
-          Unbuilt modules are intentionally kept read-only here—no fake buttons or placeholder forms.
-        </p>
       </section>
     </div>
   );

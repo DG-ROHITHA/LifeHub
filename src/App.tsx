@@ -8,10 +8,10 @@ import { DashboardPage } from './features/dashboard/DashboardPage';
 import { RoadmapPage } from './features/roadmap/RoadmapPage';
 import { SettingsPage } from './features/settings/SettingsPage';
 
-// Lazy-loaded feature modules: their code (and libraries like qrcode/jsqr)
-// are only downloaded when you open that screen.
+// Lazy-loaded feature modules: only downloaded when opened.
 const HabitsPage = lazy(() => import('./features/habits/HabitsPage'));
 const QrStudioPage = lazy(() => import('./features/qr-studio/QrStudioPage'));
+const RebootPage = lazy(() => import('./features/reboot/RebootPage'));
 
 function RouteFallback() {
   return (
@@ -31,6 +31,7 @@ export function App() {
               <Routes>
                 <Route path="/" element={<DashboardPage />} />
                 <Route path="/habits" element={<HabitsPage />} />
+                <Route path="/reboot" element={<RebootPage />} />
                 <Route path="/qr-studio" element={<QrStudioPage />} />
                 <Route path="/roadmap" element={<RoadmapPage />} />
                 <Route path="/settings" element={<SettingsPage />} />
