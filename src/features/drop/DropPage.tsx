@@ -1,12 +1,16 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import Peer, { type DataConnection } from 'peerjs';
+import QRCode from 'qrcode';
 import {
   Check,
   Copy,
   Download,
   Hand,
+  Link as LinkIcon,
   RotateCcw,
   Send,
+  Share2,
   Upload,
   Wifi,
 } from 'lucide-react';
@@ -34,19 +38,42 @@ interface ReceivedItem {
 }
 
 const PEER_PREFIX = 'lifehub-pin-';
+const PUBLIC_URL_KEY = 'lifehub.drop.publicUrl';
+
+function readStoredPublicUrl(): string {
+  try {
+    const saved = window.localStorage.getItem(PUBLIC_URL_KEY);
+    if (saved) return saved;
+  } catch {
+    // Ignore storage errors
+  }
+  if (typeof window !== 'undefined' && window.location.protocol === 'https:' && window.location.hostname !== 'localhost') {
+    return window.location.origin;
+  }
+  return '';
+}
 
 function generatePin4(): string {
   return String(Math.floor(1000 + Math.random() * 9000));
 }
 
 export function DropPage() {
-  const [mode, setMode] = useState<DropMode>('send');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialPin = (searchParams.get('pin') ?? '').replace(/\D/g, '').slice(0, 4);
+  const hasAutoPin = initialPin.length === 4;
+
+  const [mode, setMode] = useState<DropMode>(hasAutoPin ? 'receive' : 'send');
   const [connected, setConnected] = useState(false);
   const [connecting, setConnecting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [statusText, setStatusText] = useState<string>('Ready to pair');
+  const [statusText, setStatusText] = useState<string>(
+    hasAutoPin ? `Joining PIN ${initialPin}...` : 'Ready to pair',
+  );
   const [progress, setProgress] = useState<number>(0);
   const [copied, setCopied] = useState(false);
+  const [publicBaseUrl, setPublicBaseUrl] = useState<string>(readStoredPublicUrl);
+  const [qrDataUrl, setQrDataUrl] = useState('');
+  const autoJoinedRef = useRef(false);
 
   // PeerJS refs
   const peerRef = useRef<Peer | null>(null);
@@ -55,7 +82,7 @@ export function DropPage() {
 
   // Pairing & Transfer state
   const [pinCode, setPinCode] = useState('');
-  const [targetPin, setTargetPin] = useState('');
+  const [targetPin, setTargetPin] = useState(hasAutoPin ? initialPin : '');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [grabbed, setGrabbed] = useState(false);
   const [incomingGrab, setIncomingGrab] = useState<{ name: string; size: number } | null>(null);
@@ -216,19 +243,50 @@ export function DropPage() {
     [sendFileInChunks],
   );
 
-  const resetAll = () => {
+  const cleanBase = publicBaseUrl.trim().replace(/\/+$/, '');
+  const shareableUrl =
+    pinCode && /^https?:\/\//i.test(cleanBase) ? `${cleanBase}/drop?pin=${pinCode}` : '';
+
+  useEffect(() => {
+    if (!shareableUrl) {
+      setQrDataUrl('');
+      return;
+    }
+    let cancelled = false;
+    QRCode.toDataURL(shareableUrl, {
+      width: 240,
+      margin: 4,
+      errorCorrectionLevel: 'M',
+      color: { dark: '#000000', light: '#ffffff' },
+    })
+      .then((url) => {
+        if (!cancelled) setQrDataUrl(url);
+      })
+      .catch(() => {
+        if (!cancelled) setQrDataUrl('');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [shareableUrl]);
+
+  const resetAll = (clearQuery = true) => {
     destroyPeer();
     setError(null);
     setProgress(0);
     setGrabbed(false);
     setIncomingGrab(null);
     setPinCode('');
+    setQrDataUrl('');
     setTargetPin('');
     setSelectedFile(null);
     setStatusText('Ready to pair');
     incomingMetaRef.current = null;
     incomingChunksRef.current = [];
     incomingBytesRef.current = 0;
+    if (clearQuery && searchParams.has('pin')) {
+      setSearchParams({}, { replace: true });
+    }
   };
 
   const handleStartSender = () => {
@@ -266,40 +324,82 @@ export function DropPage() {
     });
   };
 
-  const handleConnectReceiver = (rawPin: string = targetPin) => {
-    const cleanPin = rawPin.replace(/\D/g, '').slice(0, 4);
-    if (cleanPin.length !== 4) {
-      setError('Enter the 4-digit PIN shown on the sending phone.');
-      return;
+  const handleConnectReceiver = useCallback(
+    (rawPin: string = targetPin) => {
+      const cleanPin = rawPin.replace(/\D/g, '').slice(0, 4);
+      if (cleanPin.length !== 4) {
+        setError('Enter the 4-digit PIN shown on the sending phone.');
+        return;
+      }
+
+      destroyPeer();
+      setError(null);
+      setConnecting(true);
+      setTargetPin(cleanPin);
+      setStatusText(`Connecting to PIN ${cleanPin}...`);
+
+      const peer = new Peer({
+        debug: 0,
+        config: {
+          iceServers: [
+            { urls: 'stun:stun.l.google.com:19302' },
+            { urls: 'stun:stun1.l.google.com:19302' },
+          ],
+        },
+      });
+      peerRef.current = peer;
+
+      peer.on('open', () => {
+        const conn = peer.connect(`${PEER_PREFIX}${cleanPin}`, { reliable: true });
+        attachConnection(conn);
+      });
+
+      peer.on('error', (err) => {
+        setConnecting(false);
+        setError(`Could not connect (${err.type}). Check the 4-digit PIN and try again.`);
+        setStatusText('Ready to pair');
+      });
+    },
+    [attachConnection, destroyPeer, targetPin],
+  );
+
+  useEffect(() => {
+    if (hasAutoPin && !autoJoinedRef.current) {
+      autoJoinedRef.current = true;
+      handleConnectReceiver(initialPin);
     }
+  }, [hasAutoPin, initialPin, handleConnectReceiver]);
 
-    destroyPeer();
-    setError(null);
-    setConnecting(true);
-    setTargetPin(cleanPin);
-    setStatusText(`Connecting to PIN ${cleanPin}...`);
+  const handleSavePublicUrl = (value: string) => {
+    setPublicBaseUrl(value);
+    try {
+      window.localStorage.setItem(PUBLIC_URL_KEY, value.trim());
+    } catch {
+      // Ignore storage errors
+    }
+  };
 
-    const peer = new Peer({
-      debug: 0,
-      config: {
-        iceServers: [
-          { urls: 'stun:stun.l.google.com:19302' },
-          { urls: 'stun:stun1.l.google.com:19302' },
-        ],
-      },
-    });
-    peerRef.current = peer;
-
-    peer.on('open', () => {
-      const conn = peer.connect(`${PEER_PREFIX}${cleanPin}`, { reliable: true });
-      attachConnection(conn);
-    });
-
-    peer.on('error', (err) => {
-      setConnecting(false);
-      setError(`Could not connect (${err.type}). Check the 4-digit PIN and try again.`);
-      setStatusText('Ready to pair');
-    });
+  const handleShareLink = async () => {
+    if (!shareableUrl) return;
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: 'LifeHub Drop',
+          text: 'Tap to receive my file directly:',
+          url: shareableUrl,
+        });
+        return;
+      } catch {
+        // User cancelled or share unsupported; fall back to copy
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(shareableUrl);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch {
+      setError('Could not share link.');
+    }
   };
 
   const handleCopyPin = async () => {
@@ -423,7 +523,7 @@ export function DropPage() {
                   <Wifi size={15} aria-hidden="true" />
                   {connecting ? 'Preparing...' : 'Start Sharing'}
                 </button>
-                <button type="button" className={styles.secondaryBtn} onClick={resetAll}>
+                <button type="button" className={styles.secondaryBtn} onClick={() => resetAll()}>
                   <RotateCcw size={15} aria-hidden="true" />
                   Reset
                 </button>
@@ -465,6 +565,70 @@ export function DropPage() {
                     {copied ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}
                     {copied ? 'Copied PIN' : 'Copy PIN'}
                   </button>
+
+                  {shareableUrl && qrDataUrl ? (
+                    <div
+                      style={{
+                        marginTop: '0.5rem',
+                        paddingTop: '0.75rem',
+                        borderTop: '1px dashed var(--color-border-strong)',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        gap: '0.5rem',
+                      }}
+                    >
+                      <span className={styles.hint}>
+                        <strong>Friend has no app?</strong> Scan with their normal Camera / Google Lens:
+                      </span>
+                      <div className={styles.qrBox}>
+                        <img
+                          src={qrDataUrl}
+                          alt="Scan with phone camera to receive"
+                          style={{ width: '210px', height: '210px', display: 'block' }}
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        className={styles.primaryBtn}
+                        onClick={() => void handleShareLink()}
+                      >
+                        <Share2 size={15} aria-hidden="true" />
+                        Share Receive Link
+                      </button>
+                    </div>
+                  ) : (
+                    <div
+                      style={{
+                        marginTop: '0.5rem',
+                        paddingTop: '0.75rem',
+                        borderTop: '1px dashed var(--color-border-strong)',
+                        width: '100%',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '0.35rem',
+                        textAlign: 'left',
+                      }}
+                    >
+                      <span className={styles.hint} style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                        <LinkIcon size={13} aria-hidden="true" />
+                        Optional: Paste your hosted LifeHub HTTPS URL once to generate a normal-camera QR link:
+                      </span>
+                      <input
+                        type="url"
+                        placeholder="https://your-lifehub.pages.dev"
+                        value={publicBaseUrl}
+                        onChange={(e) => handleSavePublicUrl(e.target.value)}
+                        style={{
+                          padding: '0.5rem 0.7rem',
+                          borderRadius: 'var(--radius-sm)',
+                          border: '1px solid var(--color-border)',
+                          backgroundColor: 'var(--color-surface)',
+                          fontSize: '0.84rem',
+                        }}
+                      />
+                    </div>
+                  )}
                 </div>
               )}
             </>
@@ -472,7 +636,7 @@ export function DropPage() {
             <>
               <div className={styles.scannerHeader}>
                 <span className={styles.stepBadge}>Connected! Pick any file to Grab &amp; Drop</span>
-                <button type="button" className={styles.secondaryBtn} onClick={resetAll}>
+                <button type="button" className={styles.secondaryBtn} onClick={() => resetAll()}>
                   <RotateCcw size={14} aria-hidden="true" />
                   Disconnect
                 </button>
@@ -582,7 +746,7 @@ export function DropPage() {
                 >
                   {connecting ? 'Connecting...' : 'Connect'}
                 </button>
-                <button type="button" className={styles.secondaryBtn} onClick={resetAll}>
+                <button type="button" className={styles.secondaryBtn} onClick={() => resetAll()}>
                   <RotateCcw size={15} aria-hidden="true" />
                   Reset
                 </button>
@@ -592,7 +756,7 @@ export function DropPage() {
             <>
               <div className={styles.scannerHeader}>
                 <span className={styles.stepBadge}>Connected! Ready to receive</span>
-                <button type="button" className={styles.secondaryBtn} onClick={resetAll}>
+                <button type="button" className={styles.secondaryBtn} onClick={() => resetAll()}>
                   <RotateCcw size={14} aria-hidden="true" />
                   Disconnect
                 </button>
