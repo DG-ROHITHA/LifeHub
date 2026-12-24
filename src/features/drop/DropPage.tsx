@@ -1,14 +1,17 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import QRCode from 'qrcode';
 import {
   Check,
   Copy,
   Download,
   Hand,
+  Link as LinkIcon,
   RotateCcw,
   ScanLine,
   Send,
   Upload,
+  Wifi,
 } from 'lucide-react';
 import { formatBytes, sanitizeFileName } from '../../core/validation/fileValidation';
 import { StatusBadge } from '../../shared/components/StatusBadge';
@@ -21,6 +24,14 @@ import {
   type DropControlMessage,
   type DropFileMeta,
 } from './dropProtocol';
+import {
+  buildDropJoinUrl,
+  fetchLocalSignalInfo,
+  generateRoomCode,
+  isValidRoomCode,
+  pollRoomSignals,
+  postRoomSignal,
+} from './localSignalClient';
 import { QrScannerPanel } from './QrScannerPanel';
 import { AirGestureCamera } from './AirGestureCamera';
 import styles from './DropPage.module.css';
@@ -50,19 +61,36 @@ async function waitForIceGathering(pc: RTCPeerConnection): Promise<void> {
 }
 
 export function DropPage() {
-  const [mode, setMode] = useState<DropMode>('send');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialRoom = searchParams.get('room') ?? '';
+  const hasAutoRoom = isValidRoomCode(initialRoom);
+
+  const [mode, setMode] = useState<DropMode>(hasAutoRoom ? 'receive' : 'send');
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [statusText, setStatusText] = useState<string>('Pair once to start');
+  const [statusText, setStatusText] = useState<string>(
+    hasAutoRoom ? `Joining room ${initialRoom}...` : 'Ready on local Wi-Fi',
+  );
   const [progress, setProgress] = useState<number>(0);
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<string | null>(null);
+  const [showManual, setShowManual] = useState(false);
   const [scannerOpen, setScannerOpen] = useState(false);
+  const [qrTooLarge, setQrTooLarge] = useState(false);
+
+  // Quick Wi-Fi Room state
+  const [roomCode, setRoomCode] = useState(hasAutoRoom ? initialRoom.toUpperCase() : '');
+  const [joinUrl, setJoinUrl] = useState('');
+  const [lanWarning, setLanWarning] = useState<string | null>(null);
+  const [relayAvailable, setRelayAvailable] = useState<boolean | null>(null);
 
   // WebRTC refs
   const pcRef = useRef<RTCPeerConnection | null>(null);
   const channelRef = useRef<RTCDataChannel | null>(null);
   const qrCanvasRef = useRef<HTMLCanvasElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const peerIdRef = useRef<string>(crypto.randomUUID());
+  const pollTimerRef = useRef<number | null>(null);
+  const autoJoinAttemptedRef = useRef(false);
 
   // Sender state
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -86,7 +114,15 @@ export function DropPage() {
   const incomingBytesRef = useRef<number>(0);
   const receivedUrlsRef = useRef<string[]>([]);
 
+  const stopPolling = () => {
+    if (pollTimerRef.current !== null) {
+      window.clearInterval(pollTimerRef.current);
+      pollTimerRef.current = null;
+    }
+  };
+
   const cleanupConnection = () => {
+    stopPolling();
     channelRef.current?.close();
     channelRef.current = null;
     pcRef.current?.close();
@@ -97,27 +133,67 @@ export function DropPage() {
   useEffect(() => {
     const urls = receivedUrlsRef.current;
     return () => {
-      cleanupConnection();
+      if (pollTimerRef.current !== null) {
+        window.clearInterval(pollTimerRef.current);
+        pollTimerRef.current = null;
+      }
+      channelRef.current?.close();
+      channelRef.current = null;
+      pcRef.current?.close();
+      pcRef.current = null;
       for (const url of urls) {
         URL.revokeObjectURL(url);
       }
     };
   }, []);
 
-  const activeQrCode = mode === 'send' ? offerCode : answerCode;
+  // Check once whether the local Wi-Fi signaling endpoint is running
+  useEffect(() => {
+    let cancelled = false;
+    fetchLocalSignalInfo().then((info) => {
+      if (!cancelled) {
+        setRelayAvailable(info.available);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Render whichever QR code is active: short joinUrl takes priority (always tiny & scannable!)
+  const activeQrContent = joinUrl || (mode === 'send' ? offerCode : answerCode);
 
   useEffect(() => {
     const canvas = qrCanvasRef.current;
-    if (!canvas || !activeQrCode) return;
-    QRCode.toCanvas(canvas, activeQrCode, { width: 200, margin: 2 }).catch(() => {
-      // If SDP is too large for a single QR code, copy-paste always works as fallback
-    });
-  }, [activeQrCode]);
+    if (!canvas || !activeQrContent) {
+      return;
+    }
+
+    let cancelled = false;
+    QRCode.toCanvas(
+      canvas,
+      activeQrContent,
+      {
+        width: joinUrl ? 220 : 210,
+        margin: 2,
+        errorCorrectionLevel: joinUrl ? 'M' : 'L',
+        color: { dark: '#2f2620', light: '#ffffff' },
+      },
+      (err) => {
+        if (cancelled) return;
+        setQrTooLarge(Boolean(err));
+      },
+    );
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeQrContent, joinUrl]);
 
   const sendFileInChunks = useCallback(async (file: File) => {
     const channel = channelRef.current;
     if (!channel || channel.readyState !== 'open') {
-      setError('Devices are not connected yet. Pair them first.');
+      setError('Devices are not connected yet.');
       return;
     }
 
@@ -156,6 +232,7 @@ export function DropPage() {
       channelRef.current = channel;
 
       channel.onopen = () => {
+        stopPolling();
         setConnected(true);
         setScannerOpen(false);
         setStatusText('Connected! Ready for Air Grab & Drop.');
@@ -163,7 +240,7 @@ export function DropPage() {
 
       channel.onclose = () => {
         setConnected(false);
-        setStatusText('Disconnected. Pair again to transfer.');
+        setStatusText('Disconnected. Start a new link to transfer.');
       };
 
       channel.onmessage = (msgEvent) => {
@@ -176,7 +253,7 @@ export function DropPage() {
                 name: sanitizeFileName(parsed.name),
                 size: parsed.size,
               });
-              setStatusText(`"${sanitizeFileName(parsed.name)}" is grabbed! Open your hand to catch.`);
+              setStatusText(`"${sanitizeFileName(parsed.name)}" is grabbed! Ready to catch.`);
               return;
             }
 
@@ -208,7 +285,7 @@ export function DropPage() {
                 ...prev,
               ]);
               setProgress(100);
-              setStatusText(`Caught "${meta.name}"! Ready for another.`);
+              setStatusText(`Received "${meta.name}"! Ready for another.`);
             }
           } catch (err) {
             setError(err instanceof Error ? err.message : 'Invalid control message received.');
@@ -230,14 +307,18 @@ export function DropPage() {
     [sendFileInChunks],
   );
 
-  const resetAll = () => {
+  const resetAll = (clearQuery = true) => {
     cleanupConnection();
     setError(null);
     setProgress(0);
     setGrabbed(false);
     setIncomingGrab(null);
     setScannerOpen(false);
-    setStatusText('Pair once to start');
+    setLanWarning(null);
+    setQrTooLarge(false);
+    setStatusText('Ready on local Wi-Fi');
+    setRoomCode('');
+    setJoinUrl('');
     setOfferCode('');
     setAnswerInput('');
     setOfferInput('');
@@ -246,15 +327,230 @@ export function DropPage() {
     incomingMetaRef.current = null;
     incomingChunksRef.current = [];
     incomingBytesRef.current = 0;
+    if (clearQuery && searchParams.has('room')) {
+      setSearchParams({}, { replace: true });
+    }
   };
 
-  const handleCopyCode = async (text: string) => {
+  const handleCopy = async (text: string, key: string) => {
     try {
       await navigator.clipboard.writeText(text);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1800);
+      setCopied(key);
+      window.setTimeout(() => setCopied(null), 1800);
     } catch {
-      setError('Clipboard blocked—select and copy the code manually.');
+      setError('Clipboard blocked—select and copy manually.');
+    }
+  };
+
+  // --- QUICK WI-FI ROOM FLOW (Tiny scannable QR link!) ---
+  const handleStartQuickShare = async () => {
+    if (typeof RTCPeerConnection === 'undefined') {
+      setError('WebRTC is not supported in this browser.');
+      return;
+    }
+
+    cleanupConnection();
+    setError(null);
+    setLanWarning(null);
+    setProgress(0);
+    setStatusText('Preparing mobile QR link...');
+
+    try {
+      const info = await fetchLocalSignalInfo();
+      setRelayAvailable(info.available);
+      if (!info.available) {
+        setError(
+          'Local Wi-Fi pairing relay is only available when running via "npm run dev" (or once hosted). Use Manual Code below instead.',
+        );
+        setShowManual(true);
+        return;
+      }
+
+      const nextRoom = generateRoomCode(6);
+      const url = buildDropJoinUrl(nextRoom, {
+        origin: window.location.origin,
+        lanIp: info.lanIp,
+        port: info.port,
+      });
+
+      if (!info.lanIp && window.location.hostname === 'localhost') {
+        setLanWarning(
+          'Could not detect your Wi-Fi IP automatically. Check your PC IPv4 address (ipconfig) and share it with your phone.',
+        );
+      }
+
+      const pc = new RTCPeerConnection({ iceServers: [] });
+      pcRef.current = pc;
+      const channel = pc.createDataChannel('lifehub-drop', { ordered: true });
+      attachChannelHandlers(channel);
+
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+      await waitForIceGathering(pc);
+
+      if (!pc.localDescription?.sdp) {
+        throw new Error('Could not create connection offer.');
+      }
+
+      const posted = await postRoomSignal(nextRoom, peerIdRef.current, {
+        kind: 'offer',
+        sdp: pc.localDescription.sdp,
+      });
+      if (!posted) {
+        throw new Error('Could not reach local pairing relay.');
+      }
+
+      setRoomCode(nextRoom);
+      setJoinUrl(url);
+      setStatusText('Scan the QR with your phone camera!');
+
+      let cursor = 0;
+      let answerApplied = false;
+      pollTimerRef.current = window.setInterval(() => {
+        void (async () => {
+          if (answerApplied || !pcRef.current) return;
+          const messages = await pollRoomSignals(nextRoom, peerIdRef.current, cursor);
+          for (const msg of messages) {
+            cursor = Math.max(cursor, msg.id);
+            const p = msg.payload as { kind?: string; sdp?: string } | undefined;
+            if (p?.kind === 'answer' && typeof p.sdp === 'string' && pcRef.current) {
+              answerApplied = true;
+              await pcRef.current.setRemoteDescription({ type: 'answer', sdp: p.sdp });
+              setStatusText('Phone found! Connecting...');
+            }
+          }
+        })();
+      }, 800);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not start Quick Wi-Fi QR sharing.');
+      setStatusText('Ready on local Wi-Fi');
+    }
+  };
+
+  const handleJoinQuickRoom = useCallback(
+    async (rawCode: string) => {
+      const code = rawCode.trim().toUpperCase();
+      if (!isValidRoomCode(code)) {
+        setError('Enter a valid 6-character room code.');
+        return;
+      }
+      if (typeof RTCPeerConnection === 'undefined') {
+        setError('WebRTC is not supported in this browser.');
+        return;
+      }
+
+      cleanupConnection();
+      setError(null);
+      setRoomCode(code);
+      setStatusText(`Looking for sender in room ${code}...`);
+
+      let cursor = 0;
+      let offerHandled = false;
+
+      const tryPoll = async () => {
+        if (offerHandled) return;
+        const messages = await pollRoomSignals(code, peerIdRef.current, cursor);
+        for (const msg of messages) {
+          cursor = Math.max(cursor, msg.id);
+          const p = msg.payload as { kind?: string; sdp?: string } | undefined;
+          if (p?.kind === 'offer' && typeof p.sdp === 'string' && !offerHandled) {
+            offerHandled = true;
+            try {
+              const pc = new RTCPeerConnection({ iceServers: [] });
+              pcRef.current = pc;
+              pc.ondatachannel = (event) => {
+                attachChannelHandlers(event.channel);
+              };
+              await pc.setRemoteDescription({ type: 'offer', sdp: p.sdp });
+              const answer = await pc.createAnswer();
+              await pc.setLocalDescription(answer);
+              await waitForIceGathering(pc);
+
+              if (!pc.localDescription?.sdp) {
+                throw new Error('Could not create answer.');
+              }
+
+              await postRoomSignal(code, peerIdRef.current, {
+                kind: 'answer',
+                sdp: pc.localDescription.sdp,
+              });
+              setStatusText('Connecting to sender...');
+            } catch {
+              setError('Could not connect to the sender. Make sure both devices are on the same Wi-Fi.');
+            }
+          }
+        }
+      };
+
+      await tryPoll();
+      pollTimerRef.current = window.setInterval(() => {
+        void tryPoll();
+      }, 800);
+    },
+    [attachChannelHandlers],
+  );
+
+  // Automatically join when opened via a scanned `?room=XXXXXX` QR link!
+  useEffect(() => {
+    if (hasAutoRoom && !autoJoinAttemptedRef.current) {
+      autoJoinAttemptedRef.current = true;
+      void handleJoinQuickRoom(initialRoom);
+    }
+  }, [hasAutoRoom, initialRoom, handleJoinQuickRoom]);
+
+  // --- MANUAL FALLBACK FLOW ---
+  const handleCreateManualOffer = async () => {
+    cleanupConnection();
+    setJoinUrl('');
+    setError(null);
+    try {
+      const pc = new RTCPeerConnection({ iceServers: [] });
+      pcRef.current = pc;
+      const channel = pc.createDataChannel('lifehub-drop', { ordered: true });
+      attachChannelHandlers(channel);
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+      await waitForIceGathering(pc);
+      if (!pc.localDescription?.sdp) throw new Error('Could not generate offer.');
+      setOfferCode(encodeSignalPayload('offer', pc.localDescription.sdp));
+      setStatusText('Share this manual offer code with the receiver.');
+    } catch {
+      setError('Could not create manual offer.');
+    }
+  };
+
+  const handleAcceptManualAnswer = async (raw: string = answerInput) => {
+    if (!pcRef.current) return;
+    setError(null);
+    try {
+      const decoded = decodeSignalPayload(raw, 'answer');
+      await pcRef.current.setRemoteDescription({ type: 'answer', sdp: decoded.sdp });
+      setStatusText('Connecting...');
+      setScannerOpen(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Invalid answer code.');
+    }
+  };
+
+  const handleCreateManualAnswer = async (raw: string = offerInput) => {
+    cleanupConnection();
+    setJoinUrl('');
+    setError(null);
+    try {
+      const decoded = decodeSignalPayload(raw, 'offer');
+      const pc = new RTCPeerConnection({ iceServers: [] });
+      pcRef.current = pc;
+      pc.ondatachannel = (event) => attachChannelHandlers(event.channel);
+      await pc.setRemoteDescription({ type: 'offer', sdp: decoded.sdp });
+      const answer = await pc.createAnswer();
+      await pc.setLocalDescription(answer);
+      await waitForIceGathering(pc);
+      if (!pc.localDescription?.sdp) throw new Error('Could not create answer.');
+      setAnswerCode(encodeSignalPayload('answer', pc.localDescription.sdp));
+      setScannerOpen(false);
+      setStatusText('Send this answer code back to the sender.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Invalid offer code.');
     }
   };
 
@@ -264,7 +560,6 @@ export function DropPage() {
     if (!file) return;
     setError(null);
     setGrabbed(false);
-
     if (file.size === 0) {
       setError('Cannot send an empty 0-byte file.');
       return;
@@ -276,120 +571,37 @@ export function DropPage() {
     setSelectedFile(file);
   };
 
-  const handleCreateOffer = async () => {
-    if (typeof RTCPeerConnection === 'undefined') {
-      setError('WebRTC is not supported in this browser.');
-      return;
-    }
-
-    cleanupConnection();
-    setError(null);
-    setProgress(0);
-    setStatusText('Creating pairing code...');
-
-    try {
-      const pc = new RTCPeerConnection({ iceServers: [] });
-      pcRef.current = pc;
-
-      const channel = pc.createDataChannel('lifehub-drop', { ordered: true });
-      attachChannelHandlers(channel);
-
-      const offer = await pc.createOffer();
-      await pc.setLocalDescription(offer);
-      await waitForIceGathering(pc);
-
-      if (!pc.localDescription?.sdp) {
-        throw new Error('Could not generate local offer.');
-      }
-      setOfferCode(encodeSignalPayload('offer', pc.localDescription.sdp));
-      setStatusText('Waiting for receiver to scan & reply...');
-    } catch {
-      setError('Could not start peer-to-peer session.');
-      setStatusText('Pair once to start');
-    }
-  };
-
-  const handleAcceptAnswer = async (rawAnswer: string = answerInput) => {
-    const pc = pcRef.current;
-    if (!pc) return;
-    setError(null);
-    try {
-      const decoded = decodeSignalPayload(rawAnswer, 'answer');
-      await pc.setRemoteDescription({ type: 'answer', sdp: decoded.sdp });
-      setStatusText('Connecting...');
-      setScannerOpen(false);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Invalid answer code.');
-    }
-  };
-
-  const handleCreateAnswer = async (rawOffer: string = offerInput) => {
-    if (typeof RTCPeerConnection === 'undefined') {
-      setError('WebRTC is not supported in this browser.');
-      return;
-    }
-
-    cleanupConnection();
-    setError(null);
-    setProgress(0);
-
-    try {
-      const decoded = decodeSignalPayload(rawOffer, 'offer');
-      const pc = new RTCPeerConnection({ iceServers: [] });
-      pcRef.current = pc;
-
-      pc.ondatachannel = (event) => {
-        attachChannelHandlers(event.channel);
-      };
-
-      await pc.setRemoteDescription({ type: 'offer', sdp: decoded.sdp });
-      const answer = await pc.createAnswer();
-      await pc.setLocalDescription(answer);
-      await waitForIceGathering(pc);
-
-      if (!pc.localDescription?.sdp) {
-        throw new Error('Could not generate answer.');
-      }
-      setAnswerCode(encodeSignalPayload('answer', pc.localDescription.sdp));
-      setScannerOpen(false);
-      setStatusText('Show this Answer QR back to the sender.');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not process offer code.');
-    }
-  };
-
   const handleGrabFile = useCallback(() => {
     const file = selectedFileRef.current;
     const channel = channelRef.current;
     if (!file || !channel || channel.readyState !== 'open') return;
-
-    const msg: DropControlMessage = {
-      type: 'grab',
-      name: sanitizeFileName(file.name),
-      size: file.size,
-    };
-    channel.send(JSON.stringify(msg));
+    channel.send(
+      JSON.stringify({
+        type: 'grab',
+        name: sanitizeFileName(file.name),
+        size: file.size,
+      } satisfies DropControlMessage),
+    );
     setGrabbed(true);
-    setStatusText(`Grabbed "${msg.name}"! Open your hand on the other phone to drop.`);
+    setStatusText(`Grabbed "${sanitizeFileName(file.name)}"! Catch it on the other phone.`);
   }, []);
 
   const handleCatchDrop = useCallback(() => {
     const channel = channelRef.current;
     if (!channel || channel.readyState !== 'open') return;
     channel.send(JSON.stringify({ type: 'drop' } satisfies DropControlMessage));
-    setStatusText('Catching file...');
+    setStatusText('Receiving file...');
   }, []);
 
   return (
     <div className={styles.page}>
       <section className={styles.intro}>
         <div>
-          <h2 className={styles.heading}>LifeHub Drop · Air Grab</h2>
+          <h2 className={styles.heading}>LifeHub Drop · Wi-Fi QR &amp; Air Grab</h2>
           <p className={styles.subtitle}>
-            Pair two devices once over local Wi-Fi (no server, no cloud), then{' '}
-            <strong>close your fist to Grab</strong> on one phone and{' '}
-            <strong>open your palm to Drop</strong> on the other! Send as many files as you like
-            while connected.
+            Any phone on the same Wi-Fi can scan the short QR link with its{' '}
+            <strong>normal Camera app</strong> — no app install needed! Files stream directly
+            between devices via WebRTC.
           </p>
         </div>
         <StatusBadge tone={connected ? 'success' : 'info'}>{statusText}</StatusBadge>
@@ -407,7 +619,7 @@ export function DropPage() {
           }}
         >
           <Send size={15} aria-hidden="true" />
-          Send (Grab)
+          Send
         </button>
         <button
           type="button"
@@ -420,7 +632,7 @@ export function DropPage() {
           }}
         >
           <Download size={15} aria-hidden="true" />
-          Receive (Drop)
+          Receive
         </button>
       </div>
 
@@ -434,46 +646,87 @@ export function DropPage() {
         <section className={styles.card} aria-label="Send file">
           {!connected ? (
             <>
-              <span className={styles.stepBadge}>Step 1 · Pair once with the receiving device</span>
+              <span className={styles.stepBadge}>
+                <Wifi size={15} aria-hidden="true" />
+                Quick Wi-Fi QR (Works with any normal phone camera!)
+              </span>
+              <p className={styles.hint}>
+                Generates a tiny, crisp link QR pointing to your PC&apos;s Wi-Fi address. The other
+                person just scans it with their phone camera and connects automatically in ~1 second.
+              </p>
+
               <div className={styles.buttonRow}>
                 <button
                   type="button"
                   className={styles.primaryBtn}
-                  onClick={() => void handleCreateOffer()}
+                  onClick={() => void handleStartQuickShare()}
                 >
-                  Create Pairing QR
+                  <Wifi size={15} aria-hidden="true" />
+                  Create Mobile QR Link
                 </button>
-                <button type="button" className={styles.secondaryBtn} onClick={resetAll}>
+                <button
+                  type="button"
+                  className={styles.secondaryBtn}
+                  onClick={() => setShowManual((prev) => !prev)}
+                >
+                  {showManual ? 'Hide Manual Code' : 'Manual Code (No Relay)'}
+                </button>
+                <button type="button" className={styles.secondaryBtn} onClick={() => resetAll()}>
                   <RotateCcw size={15} aria-hidden="true" />
                   Reset
                 </button>
               </div>
 
-              {offerCode && (
-                <>
-                  <div className={styles.qrWrap}>
-                    <div className={styles.qrBox}>
-                      <canvas ref={qrCanvasRef} aria-label="Offer QR code" />
-                    </div>
-                    <div style={{ flex: 1, minWidth: '220px', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                      <span className={styles.hint}>
-                        Have the receiver open LifeHub Drop → <strong>Receive</strong> and scan this
-                        code (or copy-paste it):
-                      </span>
-                      <textarea readOnly className={styles.textarea} value={offerCode} aria-label="Offer code" />
-                      <button
-                        type="button"
-                        className={styles.secondaryBtn}
-                        onClick={() => void handleCopyCode(offerCode)}
-                      >
-                        {copied ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}
-                        {copied ? 'Copied' : 'Copy Offer Code'}
-                      </button>
-                    </div>
-                  </div>
+              {relayAvailable === false && (
+                <p className={styles.hint}>
+                  Note: Quick Wi-Fi relay is detected automatically when running{' '}
+                  <code>npm run dev</code> on your PC.
+                </p>
+              )}
 
-                  <span className={styles.stepBadge}>Step 2 · Scan or paste the Receiver&apos;s Answer</span>
+              {lanWarning && (
+                <p className={`${styles.alert} ${styles.alertError}`}>{lanWarning}</p>
+              )}
+
+              {joinUrl && (
+                <div className={styles.qrWrap}>
+                  <div className={styles.qrBox}>
+                    <canvas ref={qrCanvasRef} aria-label="Mobile Wi-Fi join QR code" />
+                  </div>
+                  <div style={{ flex: 1, minWidth: '220px', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                    <strong>Room Code: {roomCode}</strong>
+                    <span className={styles.hint}>
+                      Point your phone&apos;s <strong>normal Camera app</strong> at this QR code and
+                      tap the link that pops up! (Make sure your phone is on the same Wi-Fi.)
+                    </span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.82rem', wordBreak: 'break-all' }}>
+                      <LinkIcon size={14} aria-hidden="true" />
+                      <span>{joinUrl}</span>
+                    </div>
+                    <button
+                      type="button"
+                      className={styles.secondaryBtn}
+                      style={{ alignSelf: 'flex-start' }}
+                      onClick={() => void handleCopy(joinUrl, 'url')}
+                    >
+                      {copied === 'url' ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}
+                      {copied === 'url' ? 'Copied' : 'Copy Link'}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {showManual && (
+                <div className={styles.scannerPanel}>
+                  <strong>Manual WebRTC Code (Zero Relay)</strong>
                   <div className={styles.buttonRow}>
+                    <button
+                      type="button"
+                      className={styles.secondaryBtn}
+                      onClick={() => void handleCreateManualOffer()}
+                    >
+                      Create Manual Offer
+                    </button>
                     <button
                       type="button"
                       className={styles.secondaryBtn}
@@ -484,12 +737,37 @@ export function DropPage() {
                     </button>
                   </div>
 
+                  {offerCode && !joinUrl && (
+                    <>
+                      {qrTooLarge ? (
+                        <p className={styles.hint}>
+                          This raw WebRTC code is too large for one QR code — please use{' '}
+                          <strong>Copy Offer Code</strong> instead (or use the Quick Wi-Fi QR above!).
+                        </p>
+                      ) : (
+                        <div className={styles.qrBox} style={{ alignSelf: 'flex-start' }}>
+                          <canvas ref={qrCanvasRef} aria-label="Manual offer QR code" />
+                        </div>
+                      )}
+                      <textarea readOnly className={styles.textarea} value={offerCode} aria-label="Offer code" />
+                      <button
+                        type="button"
+                        className={styles.secondaryBtn}
+                        style={{ alignSelf: 'flex-start' }}
+                        onClick={() => void handleCopy(offerCode, 'offer')}
+                      >
+                        {copied === 'offer' ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}
+                        {copied === 'offer' ? 'Copied' : 'Copy Offer Code'}
+                      </button>
+                    </>
+                  )}
+
                   {scannerOpen && (
                     <QrScannerPanel
                       title="Scan Receiver Answer QR"
                       onScan={(text) => {
                         setAnswerInput(text);
-                        void handleAcceptAnswer(text);
+                        void handleAcceptManualAnswer(text);
                       }}
                       onClose={() => setScannerOpen(false)}
                     />
@@ -497,7 +775,7 @@ export function DropPage() {
 
                   <textarea
                     className={styles.textarea}
-                    placeholder="Or paste the answer code here..."
+                    placeholder="Paste receiver answer code..."
                     value={answerInput}
                     onChange={(event) => setAnswerInput(event.target.value)}
                   />
@@ -506,19 +784,19 @@ export function DropPage() {
                       type="button"
                       className={styles.primaryBtn}
                       disabled={!answerInput.trim()}
-                      onClick={() => void handleAcceptAnswer()}
+                      onClick={() => void handleAcceptManualAnswer()}
                     >
-                      Connect Devices
+                      Connect
                     </button>
                   </div>
-                </>
+                </div>
               )}
             </>
           ) : (
             <>
               <div className={styles.scannerHeader}>
-                <span className={styles.stepBadge}>Connected · Pick any file &amp; Air Grab!</span>
-                <button type="button" className={styles.secondaryBtn} onClick={resetAll}>
+                <span className={styles.stepBadge}>Connected! Send as many files as you like</span>
+                <button type="button" className={styles.secondaryBtn} onClick={() => resetAll()}>
                   <RotateCcw size={14} aria-hidden="true" />
                   Disconnect
                 </button>
@@ -543,7 +821,7 @@ export function DropPage() {
                   onClick={handleGrabFile}
                 >
                   <Hand size={15} aria-hidden="true" />
-                  {grabbed ? 'Grabbed! Waiting for Drop...' : 'Grab File (Manual)'}
+                  {grabbed ? 'Grabbed! Waiting for Drop...' : 'Grab File'}
                 </button>
 
                 <button
@@ -565,19 +843,23 @@ export function DropPage() {
                 onChange={handleFilePick}
               />
 
-              {selectedFile && !grabbed && (
-                <AirGestureCamera
-                  targetGesture="grab"
-                  onTrigger={() => handleGrabFile()}
-                />
+              {selectedFile && !grabbed && window.isSecureContext && (
+                <AirGestureCamera targetGesture="grab" onTrigger={handleGrabFile} />
+              )}
+
+              {selectedFile && !grabbed && !window.isSecureContext && (
+                <p className={styles.hint}>
+                  Tip: Hand-gesture camera requires HTTPS (or the Android APK). Over local Wi-Fi
+                  HTTP, use <strong>Grab File</strong> or <strong>Send Immediately</strong> above!
+                </p>
               )}
 
               {grabbed && (
                 <div className={styles.grabBanner} role="status">
                   <strong>Grabbed &ldquo;{selectedFile?.name}&rdquo;!</strong>
                   <p className={styles.hint}>
-                    Now open your palm on the receiving phone (or tap Catch &amp; Save there) to
-                    drop the file across.
+                    Tap <strong>Catch &amp; Drop Now</strong> (or open your hand) on the receiving
+                    phone to send it across.
                   </p>
                 </div>
               )}
@@ -594,77 +876,87 @@ export function DropPage() {
         <section className={styles.card} aria-label="Receive file">
           {!connected ? (
             <>
-              <span className={styles.stepBadge}>Step 1 · Scan or paste the Sender&apos;s Offer</span>
-              <div className={styles.buttonRow}>
+              <span className={styles.stepBadge}>
+                <Wifi size={15} aria-hidden="true" />
+                Join by Room Code (or just scan the sender&apos;s QR!)
+              </span>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', alignItems: 'center' }}>
+                <input
+                  type="text"
+                  maxLength={12}
+                  placeholder="Enter 6-letter room code"
+                  value={roomCode}
+                  onChange={(event) => setRoomCode(event.target.value.toUpperCase())}
+                  style={{
+                    padding: '0.6rem 0.85rem',
+                    borderRadius: 'var(--radius-sm)',
+                    border: '1px solid var(--color-border-strong)',
+                    backgroundColor: 'var(--color-bg)',
+                    fontFamily: 'var(--font-mono)',
+                    letterSpacing: '0.1em',
+                  }}
+                />
                 <button
                   type="button"
                   className={styles.primaryBtn}
-                  onClick={() => setScannerOpen((open) => !open)}
+                  onClick={() => void handleJoinQuickRoom(roomCode)}
                 >
-                  <ScanLine size={15} aria-hidden="true" />
-                  {scannerOpen ? 'Hide Scanner' : 'Scan Offer QR'}
+                  Join &amp; Receive
                 </button>
-                <button type="button" className={styles.secondaryBtn} onClick={resetAll}>
+                <button
+                  type="button"
+                  className={styles.secondaryBtn}
+                  onClick={() => setShowManual((prev) => !prev)}
+                >
+                  {showManual ? 'Hide Manual Code' : 'Manual Code'}
+                </button>
+                <button type="button" className={styles.secondaryBtn} onClick={() => resetAll()}>
                   <RotateCcw size={15} aria-hidden="true" />
                   Reset
                 </button>
               </div>
 
-              {scannerOpen && (
-                <QrScannerPanel
-                  title="Scan Sender Offer QR"
-                  onScan={(text) => {
-                    setOfferInput(text);
-                    void handleCreateAnswer(text);
-                  }}
-                  onClose={() => setScannerOpen(false)}
-                />
-              )}
-
-              <textarea
-                className={styles.textarea}
-                placeholder="Or paste the offer code from the sending device..."
-                value={offerInput}
-                onChange={(event) => setOfferInput(event.target.value)}
-              />
-              <div>
-                <button
-                  type="button"
-                  className={styles.primaryBtn}
-                  disabled={!offerInput.trim()}
-                  onClick={() => void handleCreateAnswer()}
-                >
-                  Generate Answer QR
-                </button>
-              </div>
-
-              {answerCode && (
-                <>
-                  <span className={styles.stepBadge}>Step 2 · Show this Answer QR back to the Sender</span>
-                  <div className={styles.qrWrap}>
-                    <div className={styles.qrBox}>
-                      <canvas ref={qrCanvasRef} aria-label="Answer QR code" />
-                    </div>
-                    <div style={{ flex: 1, minWidth: '220px', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+              {showManual && (
+                <div className={styles.scannerPanel}>
+                  <strong>Manual WebRTC Code</strong>
+                  <textarea
+                    className={styles.textarea}
+                    placeholder="Paste sender offer code..."
+                    value={offerInput}
+                    onChange={(event) => setOfferInput(event.target.value)}
+                  />
+                  <div>
+                    <button
+                      type="button"
+                      className={styles.primaryBtn}
+                      disabled={!offerInput.trim()}
+                      onClick={() => void handleCreateManualAnswer()}
+                    >
+                      Generate Answer Code
+                    </button>
+                  </div>
+                  {answerCode && !joinUrl && (
+                    <>
                       <textarea readOnly className={styles.textarea} value={answerCode} aria-label="Answer code" />
                       <button
                         type="button"
                         className={styles.secondaryBtn}
-                        onClick={() => void handleCopyCode(answerCode)}
+                        style={{ alignSelf: 'flex-start' }}
+                        onClick={() => void handleCopy(answerCode, 'answer')}
                       >
-                        {copied ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}
-                        {copied ? 'Copied' : 'Copy Answer Code'}
+                        {copied === 'answer' ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}
+                        {copied === 'answer' ? 'Copied' : 'Copy Answer Code'}
                       </button>
-                    </div>
-                  </div>
-                </>
+                    </>
+                  )}
+                </div>
               )}
             </>
           ) : (
             <>
               <div className={styles.scannerHeader}>
-                <span className={styles.stepBadge}>Connected · Ready to catch files!</span>
-                <button type="button" className={styles.secondaryBtn} onClick={resetAll}>
+                <span className={styles.stepBadge}>Connected! Ready to receive files</span>
+                <button type="button" className={styles.secondaryBtn} onClick={() => resetAll()}>
                   <RotateCcw size={14} aria-hidden="true" />
                   Disconnect
                 </button>
@@ -676,8 +968,7 @@ export function DropPage() {
                     Incoming grab: &ldquo;{incomingGrab.name}&rdquo; ({formatBytes(incomingGrab.size)})
                   </strong>
                   <p className={styles.hint}>
-                    Open your hand in front of the camera (or tap the button below) to catch &amp;
-                    receive it!
+                    Tap below (or open your hand if on HTTPS/APK) to catch &amp; receive it!
                   </p>
                   <div>
                     <button type="button" className={styles.primaryBtn} onClick={handleCatchDrop}>
@@ -688,14 +979,14 @@ export function DropPage() {
                 </div>
               )}
 
-              <AirGestureCamera
-                targetGesture="drop"
-                onTrigger={() => {
-                  if (incomingGrab) {
-                    handleCatchDrop();
-                  }
-                }}
-              />
+              {window.isSecureContext && (
+                <AirGestureCamera
+                  targetGesture="drop"
+                  onTrigger={() => {
+                    if (incomingGrab) handleCatchDrop();
+                  }}
+                />
+              )}
 
               {progress > 0 && (
                 <div className={styles.progressTrack} role="progressbar" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100}>
