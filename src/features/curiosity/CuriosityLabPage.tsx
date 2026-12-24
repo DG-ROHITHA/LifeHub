@@ -79,19 +79,67 @@ function makeStroopRound() {
   };
 }
 
-function makeMathRound() {
-  const ops = ['+', '-', '×'] as const;
-  const op = ops[Math.floor(Math.random() * ops.length)];
-  const a = op === '×' ? 3 + Math.floor(Math.random() * 11) : 12 + Math.floor(Math.random() * 45);
-  const b = op === '×' ? 3 + Math.floor(Math.random() * 9) : 5 + Math.floor(Math.random() * 35);
-  const answer = op === '+' ? a + b : op === '-' ? a - b : a * b;
+function makeMathRound(streak: number): {
+  level: number;
+  label: string;
+  prompt: string;
+  answer: number;
+  options: number[];
+} {
+  const level = Math.min(5, 1 + Math.floor(streak / 3));
+  let prompt = '';
+  let answer = 0;
+  let label = 'Warmup';
+
+  if (level === 1) {
+    label = 'Lv 1 · Add & Sub';
+    const add = Math.random() < 0.5;
+    const a = 15 + Math.floor(Math.random() * 55);
+    const b = 12 + Math.floor(Math.random() * 45);
+    prompt = add ? `${a} + ${b} = ?` : `${a + b} - ${b} = ?`;
+    answer = add ? a + b : a;
+  } else if (level === 2) {
+    label = 'Lv 2 · Multiply & Divide';
+    const mul = Math.random() < 0.6;
+    const a = 4 + Math.floor(Math.random() * 14);
+    const b = 3 + Math.floor(Math.random() * 11);
+    prompt = mul ? `${a} × ${b} = ?` : `${a * b} ÷ ${b} = ?`;
+    answer = mul ? a * b : a;
+  } else if (level === 3) {
+    label = 'Lv 3 · Percentages';
+    const pcts = [10, 15, 20, 25, 30, 50, 75];
+    const pct = pcts[Math.floor(Math.random() * pcts.length)];
+    const base = (2 + Math.floor(Math.random() * 18)) * 20;
+    prompt = `${pct}% of ${base} = ?`;
+    answer = Math.round((pct / 100) * base);
+  } else if (level === 4) {
+    label = 'Lv 4 · Squares & Roots';
+    const n = 6 + Math.floor(Math.random() * 15);
+    const sq = Math.random() < 0.6;
+    prompt = sq ? `${n}² = ?` : `√${n * n} = ?`;
+    answer = sq ? n * n : n;
+  } else {
+    label = 'Lv 5 · Two-Step Mental';
+    const a = 4 + Math.floor(Math.random() * 12);
+    const b = 3 + Math.floor(Math.random() * 9);
+    const c = 7 + Math.floor(Math.random() * 25);
+    const add = Math.random() < 0.5;
+    prompt = add ? `(${a} × ${b}) + ${c} = ?` : `(${a} × ${b}) - ${c} = ?`;
+    answer = add ? a * b + c : a * b - c;
+  }
+
   const options = new Set<number>([answer]);
   while (options.size < 4) {
-    const delta = (Math.floor(Math.random() * 9) + 1) * (Math.random() < 0.5 ? -1 : 1);
-    options.add(answer + delta);
+    const spread = Math.max(4, Math.round(Math.abs(answer) * 0.15));
+    const delta = (1 + Math.floor(Math.random() * spread)) * (Math.random() < 0.5 ? -1 : 1);
+    const candidate = answer + delta;
+    if (candidate >= 0) options.add(candidate);
   }
+
   return {
-    prompt: `${a} ${op} ${b} = ?`,
+    level,
+    label,
+    prompt,
     answer,
     options: Array.from(options).sort(() => Math.random() - 0.5),
   };
@@ -103,7 +151,7 @@ export function CuriosityLabPage() {
   // Brain Gym (Stroop + Mental Math + optional 30s Sprint)
   const [brainMode, setBrainMode] = useState<'stroop' | 'math'>('stroop');
   const [stroop, setStroop] = useState(() => makeStroopRound());
-  const [mathRound, setMathRound] = useState(() => makeMathRound());
+  const [mathRound, setMathRound] = useState(() => makeMathRound(0));
   const [brainStreak, setBrainStreak] = useState(0);
   const [sprintSeconds, setSprintSeconds] = useState<number | null>(null);
   const [sprintStats, setSprintStats] = useState({ hits: 0, attempts: 0 });
@@ -124,12 +172,33 @@ export function CuriosityLabPage() {
     return () => window.clearTimeout(id);
   }, [sprintSeconds]);
 
-  // Speed Reader (RSVP)
+  // Speed Reader (RSVP + Infinite Live Wikipedia Passages)
   const [passage, setPassage] = useState(DEFAULT_PASSAGE);
+  const [passageTitle, setPassageTitle] = useState('Deep Focus');
+  const [loadingPassage, setLoadingPassage] = useState(false);
   const [wpm, setWpm] = useState(280);
   const [wordIndex, setWordIndex] = useState(0);
   const [rsvpPlaying, setRsvpPlaying] = useState(false);
   const words = useMemo(() => passage.trim().split(/\s+/).filter(Boolean), [passage]);
+
+  const loadInfinitePassage = async () => {
+    setRsvpPlaying(false);
+    setLoadingPassage(true);
+    try {
+      const res = await fetch('https://en.wikipedia.org/api/rest_v1/page/random/summary');
+      if (!res.ok) throw new Error('Wikipedia error');
+      const data = (await res.json()) as { title?: string; extract?: string };
+      if (data.extract && data.extract.trim().length > 40) {
+        setPassageTitle(data.title ?? 'Wikipedia Topic');
+        setPassage(data.extract.trim());
+        setWordIndex(0);
+      }
+    } catch {
+      // Keep current passage if offline
+    } finally {
+      setLoadingPassage(false);
+    }
+  };
 
   useEffect(() => {
     if (!rsvpPlaying || words.length === 0) return;
@@ -581,7 +650,10 @@ export function CuriosityLabPage() {
             </div>
           ) : (
             <div className={styles.stack}>
-              <p className={styles.hint}>Solve cleanly in your head without a calculator:</p>
+              <div className={styles.headerRow}>
+                <p className={styles.hint}>Solve cleanly in your head — difficulty scales with your streak!</p>
+                <StatusBadge tone="warning">{mathRound.label}</StatusBadge>
+              </div>
               <div className={styles.stroopWord}>{mathRound.prompt}</div>
               <div className={styles.colorGrid}>
                 {mathRound.options.map((opt) => (
@@ -591,9 +663,10 @@ export function CuriosityLabPage() {
                     className={styles.secondaryBtn}
                     style={{ fontSize: '1.1rem', padding: '0.85rem' }}
                     onClick={() => {
+                      const nextStreak = opt === mathRound.answer ? brainStreak + 1 : 0;
                       if (opt === mathRound.answer) recordBrainWin();
                       else recordBrainMiss(String(mathRound.answer));
-                      setMathRound(makeMathRound());
+                      setMathRound(makeMathRound(nextStreak));
                     }}
                   >
                     {opt}
@@ -610,10 +683,23 @@ export function CuriosityLabPage() {
       {tab === 'speed' && (
         <section className={styles.card} aria-label="Speed Reader Trainer">
           <div className={styles.headerRow}>
-            <strong>Paced Speed Reader ({wpm} WPM)</strong>
-            <StatusBadge tone="info">
-              Word {Math.min(wordIndex + 1, words.length)} / {words.length}
-            </StatusBadge>
+            <div>
+              <strong>Speed Reader · {passageTitle} ({wpm} WPM)</strong>
+            </div>
+            <div className={styles.buttonRow}>
+              <StatusBadge tone="info">
+                {Math.min(wordIndex + 1, words.length)} / {words.length}
+              </StatusBadge>
+              <button
+                type="button"
+                className={styles.secondaryBtn}
+                disabled={loadingPassage}
+                onClick={() => void loadInfinitePassage()}
+              >
+                <RefreshCw size={14} aria-hidden="true" />
+                {loadingPassage ? 'Loading...' : 'New Live Topic'}
+              </button>
+            </div>
           </div>
           <p className={styles.hint}>
             Keep your eyes centered on the box below and let words flow one at a time to stop

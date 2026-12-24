@@ -1,13 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react';
 import Peer, { type DataConnection } from 'peerjs';
-import QRCode from 'qrcode';
 import {
   Check,
   Copy,
   Download,
   Hand,
   RotateCcw,
-  ScanLine,
   Send,
   Upload,
   Wifi,
@@ -22,8 +20,8 @@ import {
   type DropControlMessage,
   type DropFileMeta,
 } from './dropProtocol';
-import { QrScannerPanel } from './QrScannerPanel';
 import { AirGestureCamera } from './AirGestureCamera';
+import { MotionGestureTrigger } from './MotionGestureTrigger';
 import styles from './DropPage.module.css';
 
 type DropMode = 'send' | 'receive';
@@ -35,17 +33,10 @@ interface ReceivedItem {
   url: string;
 }
 
-const PEER_PREFIX = 'lifehub-drop-';
+const PEER_PREFIX = 'lifehub-pin-';
 
-function generatePinCode(): string {
-  const num = Math.floor(100000 + Math.random() * 900000);
-  return String(num);
-}
-
-function parseScannedPin(raw: string): string {
-  const trimmed = raw.trim();
-  const match = trimmed.match(/(\d{6})/);
-  return match ? match[1] : trimmed.replace(/\D/g, '').slice(0, 6);
+function generatePin4(): string {
+  return String(Math.floor(1000 + Math.random() * 9000));
 }
 
 export function DropPage() {
@@ -56,7 +47,6 @@ export function DropPage() {
   const [statusText, setStatusText] = useState<string>('Ready to pair');
   const [progress, setProgress] = useState<number>(0);
   const [copied, setCopied] = useState(false);
-  const [scannerOpen, setScannerOpen] = useState(false);
 
   // PeerJS refs
   const peerRef = useRef<Peer | null>(null);
@@ -65,7 +55,6 @@ export function DropPage() {
 
   // Pairing & Transfer state
   const [pinCode, setPinCode] = useState('');
-  const [qrDataUrl, setQrDataUrl] = useState('');
   const [targetPin, setTargetPin] = useState('');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [grabbed, setGrabbed] = useState(false);
@@ -101,29 +90,6 @@ export function DropPage() {
       }
     };
   }, []);
-
-  // Draw crisp, high-contrast PNG QR image for the 6-digit PIN
-  useEffect(() => {
-    if (!pinCode) {
-      return;
-    }
-    let cancelled = false;
-    QRCode.toDataURL(pinCode, {
-      width: 260,
-      margin: 4,
-      errorCorrectionLevel: 'M',
-      color: { dark: '#000000', light: '#ffffff' },
-    })
-      .then((url) => {
-        if (!cancelled) setQrDataUrl(url);
-      })
-      .catch(() => {
-        if (!cancelled) setQrDataUrl('');
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [pinCode]);
 
   const sendFileInChunks = useCallback(async (file: File) => {
     const conn = connRef.current;
@@ -169,7 +135,6 @@ export function DropPage() {
       conn.on('open', () => {
         setConnected(true);
         setConnecting(false);
-        setScannerOpen(false);
         setStatusText('Connected! Ready for Air Grab & Drop.');
       });
 
@@ -257,9 +222,7 @@ export function DropPage() {
     setProgress(0);
     setGrabbed(false);
     setIncomingGrab(null);
-    setScannerOpen(false);
     setPinCode('');
-    setQrDataUrl('');
     setTargetPin('');
     setSelectedFile(null);
     setStatusText('Ready to pair');
@@ -272,8 +235,8 @@ export function DropPage() {
     destroyPeer();
     setError(null);
     setConnecting(true);
-    const nextPin = generatePinCode();
-    setStatusText('Creating pairing QR...');
+    const nextPin = generatePin4();
+    setStatusText('Opening pairing room...');
 
     const peer = new Peer(`${PEER_PREFIX}${nextPin}`, {
       debug: 0,
@@ -289,7 +252,7 @@ export function DropPage() {
     peer.on('open', () => {
       setPinCode(nextPin);
       setConnecting(false);
-      setStatusText(`Waiting for receiver (PIN ${nextPin})...`);
+      setStatusText(`PIN ${nextPin} ready — waiting for receiver`);
     });
 
     peer.on('connection', (conn) => {
@@ -298,15 +261,15 @@ export function DropPage() {
 
     peer.on('error', (err) => {
       setConnecting(false);
-      setError(`Could not open pairing session (${err.type}). Check your internet connection.`);
+      setError(`Could not open pairing room (${err.type}). Check your internet connection.`);
       setStatusText('Ready to pair');
     });
   };
 
   const handleConnectReceiver = (rawPin: string = targetPin) => {
-    const cleanPin = parseScannedPin(rawPin);
-    if (cleanPin.length !== 6) {
-      setError('Enter or scan a valid 6-digit pairing code.');
+    const cleanPin = rawPin.replace(/\D/g, '').slice(0, 4);
+    if (cleanPin.length !== 4) {
+      setError('Enter the 4-digit PIN shown on the sending phone.');
       return;
     }
 
@@ -314,7 +277,7 @@ export function DropPage() {
     setError(null);
     setConnecting(true);
     setTargetPin(cleanPin);
-    setStatusText(`Connecting to ${cleanPin}...`);
+    setStatusText(`Connecting to PIN ${cleanPin}...`);
 
     const peer = new Peer({
       debug: 0,
@@ -334,7 +297,7 @@ export function DropPage() {
 
     peer.on('error', (err) => {
       setConnecting(false);
-      setError(`Could not connect (${err.type}). Check the 6-digit code and try again.`);
+      setError(`Could not connect (${err.type}). Check the 4-digit PIN and try again.`);
       setStatusText('Ready to pair');
     });
   };
@@ -346,7 +309,7 @@ export function DropPage() {
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1800);
     } catch {
-      setError('Clipboard blocked—read the 6-digit PIN directly.');
+      setError('Clipboard blocked—read the 4-digit PIN directly.');
     }
   };
 
@@ -379,7 +342,7 @@ export function DropPage() {
       } satisfies DropControlMessage),
     );
     setGrabbed(true);
-    setStatusText(`Grabbed "${sanitizeFileName(file.name)}"! Catch it on the other phone.`);
+    setStatusText(`Grabbed "${sanitizeFileName(file.name)}"! Flick or open palm on the other phone.`);
   }, []);
 
   const handleCatchDrop = useCallback(() => {
@@ -395,8 +358,9 @@ export function DropPage() {
         <div>
           <h2 className={styles.heading}>LifeHub Drop</h2>
           <p className={styles.subtitle}>
-            Pair two phones with a tiny 6-digit code or QR scan (works right from the Android APK
-            with zero PC setup!), then <strong>Air Grab &amp; Drop</strong> files directly peer-to-peer.
+            Pair two phones in 2 seconds with a <strong>4-digit PIN</strong> (no QR scanner needed!),
+            then use <strong>Wrist Flick</strong> or <strong>Camera Hand Gestures</strong> to Grab &amp;
+            Drop files directly phone-to-phone.
           </p>
         </div>
         <StatusBadge tone={connected ? 'success' : 'info'}>{statusText}</StatusBadge>
@@ -443,11 +407,10 @@ export function DropPage() {
             <>
               <span className={styles.stepBadge}>
                 <Wifi size={15} aria-hidden="true" />
-                Step 1 · Create a 6-Digit Pairing Code &amp; QR
+                Step 1 · Generate a 4-Digit Pairing PIN
               </span>
               <p className={styles.hint}>
-                Generates a tiny, instant-scan QR code and 6-digit PIN. Your files transfer directly
-                phone-to-phone — nothing is ever uploaded to a cloud drive.
+                Files transfer directly between devices — nothing is ever stored on any server.
               </p>
 
               <div className={styles.buttonRow}>
@@ -467,53 +430,48 @@ export function DropPage() {
               </div>
 
               {pinCode && (
-                <div className={styles.qrWrap}>
-                  <div className={styles.qrBox}>
-                    {qrDataUrl && (
-                      <img
-                        src={qrDataUrl}
-                        alt={`Pairing QR for ${pinCode}`}
-                        style={{
-                          width: '220px',
-                          height: '220px',
-                          display: 'block',
-                          imageRendering: 'pixelated',
-                        }}
-                      />
-                    )}
+                <div
+                  style={{
+                    padding: 'var(--space-5)',
+                    borderRadius: 'var(--radius-md)',
+                    backgroundColor: 'var(--color-bg)',
+                    border: '1px solid var(--color-border-strong)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    gap: '0.65rem',
+                    textAlign: 'center',
+                  }}
+                >
+                  <span className={styles.hint}>
+                    On the receiving phone, open <strong>LifeHub → Drop → Receive</strong> and enter:
+                  </span>
+                  <div
+                    style={{
+                      fontSize: '2.75rem',
+                      fontWeight: 800,
+                      fontFamily: 'var(--font-mono)',
+                      letterSpacing: '0.28em',
+                      color: 'var(--color-brand)',
+                    }}
+                  >
+                    {pinCode}
                   </div>
-                  <div style={{ flex: 1, minWidth: '200px', display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
-                    <span className={styles.hint}>
-                      On the other phone, open <strong>LifeHub → Drop → Receive</strong> and tap{' '}
-                      <strong>Scan QR</strong> (or type this 6-digit PIN):
-                    </span>
-                    <div
-                      style={{
-                        fontSize: '2rem',
-                        fontWeight: 700,
-                        fontFamily: 'var(--font-mono)',
-                        letterSpacing: '0.18em',
-                      }}
-                    >
-                      {pinCode}
-                    </div>
-                    <button
-                      type="button"
-                      className={styles.secondaryBtn}
-                      style={{ alignSelf: 'flex-start' }}
-                      onClick={() => void handleCopyPin()}
-                    >
-                      {copied ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}
-                      {copied ? 'Copied PIN' : 'Copy PIN'}
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    className={styles.secondaryBtn}
+                    onClick={() => void handleCopyPin()}
+                  >
+                    {copied ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}
+                    {copied ? 'Copied PIN' : 'Copy PIN'}
+                  </button>
                 </div>
               )}
             </>
           ) : (
             <>
               <div className={styles.scannerHeader}>
-                <span className={styles.stepBadge}>Connected! Pick any file to send</span>
+                <span className={styles.stepBadge}>Connected! Pick any file to Grab &amp; Drop</span>
                 <button type="button" className={styles.secondaryBtn} onClick={resetAll}>
                   <RotateCcw size={14} aria-hidden="true" />
                   Disconnect
@@ -561,15 +519,20 @@ export function DropPage() {
                 onChange={handleFilePick}
               />
 
-              {selectedFile && !grabbed && window.isSecureContext && (
-                <AirGestureCamera targetGesture="grab" onTrigger={handleGrabFile} />
+              {selectedFile && !grabbed && (
+                <>
+                  <MotionGestureTrigger mode="grab" onTrigger={handleGrabFile} />
+                  {window.isSecureContext && (
+                    <AirGestureCamera targetGesture="grab" onTrigger={handleGrabFile} />
+                  )}
+                </>
               )}
 
               {grabbed && (
                 <div className={styles.grabBanner} role="status">
                   <strong>Grabbed &ldquo;{selectedFile?.name}&rdquo;!</strong>
                   <p className={styles.hint}>
-                    Open your palm on the receiving phone (or tap Catch &amp; Drop Now) to send!
+                    Flick or open your palm on the receiving phone (or tap Catch &amp; Drop Now) to send!
                   </p>
                 </div>
               )}
@@ -588,60 +551,42 @@ export function DropPage() {
             <>
               <span className={styles.stepBadge}>
                 <Wifi size={15} aria-hidden="true" />
-                Scan Sender&apos;s QR or Enter 6-Digit PIN
+                Enter the 4-Digit PIN from the Sending Phone
               </span>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', alignItems: 'center' }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.6rem', alignItems: 'center' }}>
                 <input
                   type="text"
                   inputMode="numeric"
-                  maxLength={6}
-                  placeholder="6-digit PIN"
+                  maxLength={4}
+                  placeholder="4-digit PIN"
                   value={targetPin}
-                  onChange={(e) => setTargetPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  onChange={(e) => setTargetPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
                   style={{
-                    padding: '0.62rem 0.9rem',
+                    padding: '0.7rem 0.9rem',
                     borderRadius: 'var(--radius-sm)',
                     border: '1px solid var(--color-border-strong)',
                     backgroundColor: 'var(--color-bg)',
                     fontFamily: 'var(--font-mono)',
-                    fontSize: '1.1rem',
-                    letterSpacing: '0.16em',
+                    fontSize: '1.35rem',
+                    fontWeight: 700,
+                    letterSpacing: '0.24em',
                     width: '150px',
+                    textAlign: 'center',
                   }}
                 />
                 <button
                   type="button"
                   className={styles.primaryBtn}
-                  disabled={connecting || targetPin.length !== 6}
+                  disabled={connecting || targetPin.length !== 4}
                   onClick={() => handleConnectReceiver(targetPin)}
                 >
                   {connecting ? 'Connecting...' : 'Connect'}
-                </button>
-                <button
-                  type="button"
-                  className={styles.secondaryBtn}
-                  onClick={() => setScannerOpen((open) => !open)}
-                >
-                  <ScanLine size={15} aria-hidden="true" />
-                  {scannerOpen ? 'Hide Scanner' : 'Scan QR'}
                 </button>
                 <button type="button" className={styles.secondaryBtn} onClick={resetAll}>
                   <RotateCcw size={15} aria-hidden="true" />
                   Reset
                 </button>
               </div>
-
-              {scannerOpen && (
-                <QrScannerPanel
-                  title="Scan Sender's 6-Digit QR"
-                  onScan={(text) => {
-                    const pin = parseScannedPin(text);
-                    setTargetPin(pin);
-                    handleConnectReceiver(pin);
-                  }}
-                  onClose={() => setScannerOpen(false)}
-                />
-              )}
             </>
           ) : (
             <>
@@ -659,7 +604,7 @@ export function DropPage() {
                     Incoming grab: &ldquo;{incomingGrab.name}&rdquo; ({formatBytes(incomingGrab.size)})
                   </strong>
                   <p className={styles.hint}>
-                    Open your palm in front of the camera (or tap below) to catch &amp; save it!
+                    Flick your phone, open your palm, or tap below to catch &amp; save it!
                   </p>
                   <div>
                     <button type="button" className={styles.primaryBtn} onClick={handleCatchDrop}>
@@ -669,6 +614,13 @@ export function DropPage() {
                   </div>
                 </div>
               )}
+
+              <MotionGestureTrigger
+                mode="drop"
+                onTrigger={() => {
+                  if (incomingGrab) handleCatchDrop();
+                }}
+              />
 
               {window.isSecureContext && (
                 <AirGestureCamera
