@@ -102,6 +102,11 @@ export interface SavedBookRecord {
   subjects: string[];
   coverUrl?: string;
   readUrl?: string;
+  textUrl?: string;
+  textContent?: string;
+  textBytes?: number;
+  currentPage?: number;
+  finished?: boolean;
   notes?: string;
   savedAt: string;
 }
