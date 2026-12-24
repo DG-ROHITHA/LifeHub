@@ -117,6 +117,91 @@
   color: var(--color-text-muted);
 }
 
+.stepList {
+  margin: 0.35rem 0 0;
+  padding-left: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  font-size: 0.9rem;
+  color: var(--color-text);
+}
+
+.resourceSection {
+  margin-top: 0.5rem;
+  padding-top: 0.75rem;
+  border-top: 1px dashed var(--color-border-strong);
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.resourceLabel {
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-text-muted);
+}
+
+.resourceList {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.resourceLink {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: 0.65rem 0.85rem;
+  border-radius: var(--radius-sm);
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  text-decoration: none;
+  color: inherit;
+  transition: border-color 0.15s ease, transform 0.15s ease;
+}
+
+.resourceLink:hover {
+  border-color: var(--accent-terracotta);
+  transform: translateY(-1px);
+}
+
+.resourceTitle {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--color-brand);
+}
+
+.resourceNote {
+  font-size: 0.78rem;
+  color: var(--color-text-muted);
+}
+
+.savedList {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--color-border);
+}
+
+.savedBtn {
+  text-align: left;
+  padding: 0.45rem 0.7rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  background-color: var(--color-bg);
+  font-size: 0.84rem;
+  cursor: pointer;
+}
+
+.savedBtn:hover {
+  border-color: var(--color-brand);
+}
+
 .timerDisplay {
   font-size: 2.6rem;
   font-weight: 700;

@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  Bookmark,
   BookOpen,
+  Check,
+  ExternalLink,
   Gamepad2,
   Pause,
   PenTool,
@@ -9,9 +12,11 @@ import {
   Shuffle,
   Sparkles,
 } from 'lucide-react';
+import { safeExternalHref } from '../../core/security/sanitize';
 import { StatusBadge } from '../../shared/components/StatusBadge';
 import {
   formatTimerSeconds,
+  pickNextIdeaId,
   REBOOT_CATEGORIES,
   REBOOT_IDEAS,
   type RebootCategory,
@@ -24,11 +29,36 @@ import styles from './RebootPage.module.css';
 type RebootTab = 'ideas' | 'sketch' | 'journal' | 'puzzle';
 
 const PRESET_MINUTES = [5, 10, 15, 25];
+const DONE_KEY = 'lifehub.reboot.done';
+const SAVED_KEY = 'lifehub.reboot.saved';
+
+function readIdList(key: string): string[] {
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeIdList(key: string, ids: string[]) {
+  try {
+    window.localStorage.setItem(key, JSON.stringify(ids));
+  } catch {
+    // Ignore storage quota / privacy mode issues
+  }
+}
 
 export function RebootPage() {
   const [tab, setTab] = useState<RebootTab>('ideas');
   const [category, setCategory] = useState<RebootCategory | 'All'>('All');
-  const [ideaIndex, setIdeaIndex] = useState(0);
+  const [doneIds, setDoneIds] = useState<string[]>(() => readIdList(DONE_KEY));
+  const [savedIds, setSavedIds] = useState<string[]>(() => readIdList(SAVED_KEY));
+  const [selectedIdeaId, setSelectedIdeaId] = useState<string | null>(
+    () => REBOOT_IDEAS[0]?.id ?? null,
+  );
 
   // Calm countdown timer
   const [secondsLeft, setSecondsLeft] = useState(10 * 60);
@@ -39,7 +69,16 @@ export function RebootPage() {
     [category],
   );
 
-  const currentIdea = filteredIdeas[ideaIndex % filteredIdeas.length];
+  const doneSet = useMemo(() => new Set(doneIds), [doneIds]);
+  const savedSet = useMemo(() => new Set(savedIds), [savedIds]);
+
+  const currentIdea =
+    filteredIdeas.find((i) => i.id === selectedIdeaId) ?? filteredIdeas[0] ?? null;
+
+  const savedIdeas = useMemo(
+    () => REBOOT_IDEAS.filter((i) => savedSet.has(i.id)),
+    [savedSet],
+  );
 
   useEffect(() => {
     if (!timerRunning) return;
@@ -56,9 +95,26 @@ export function RebootPage() {
   }, [timerRunning]);
 
   const handleShuffle = () => {
-    if (filteredIdeas.length <= 1) return;
-    const next = (ideaIndex + 1 + Math.floor(Math.random() * (filteredIdeas.length - 1))) % filteredIdeas.length;
-    setIdeaIndex(next);
+    const nextId = pickNextIdeaId(filteredIdeas, currentIdea?.id ?? null, doneSet);
+    if (nextId) {
+      setSelectedIdeaId(nextId);
+    }
+  };
+
+  const handleToggleDone = (id: string) => {
+    setDoneIds((prev) => {
+      const next = prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id];
+      writeIdList(DONE_KEY, next);
+      return next;
+    });
+  };
+
+  const handleToggleSave = (id: string) => {
+    setSavedIds((prev) => {
+      const next = prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id];
+      writeIdList(SAVED_KEY, next);
+      return next;
+    });
   };
 
   const applyMinutes = (mins: number) => {
@@ -66,17 +122,22 @@ export function RebootPage() {
     setSecondsLeft(mins * 60);
   };
 
+  const isDone = currentIdea ? doneSet.has(currentIdea.id) : false;
+  const isSaved = currentIdea ? savedSet.has(currentIdea.id) : false;
+
   return (
     <div className={styles.page}>
       <section className={styles.intro}>
         <div>
           <h2 className={styles.heading}>LifeHub Reboot</h2>
           <p className={styles.subtitle}>
-            A warm, distraction-free corner to replace mindless scrolling with sketching, journaling,
-            learning, puzzles, cooking, walks, and calm creative breaks.
+            Replace mindless scrolling with <strong>one fresh, doable idea at a time</strong> —
+            complete with step-by-step starts, free resources to explore, and built-in tools.
           </p>
         </div>
-        <StatusBadge tone="brand">100% Offline</StatusBadge>
+        <StatusBadge tone="brand">
+          Explored: {doneIds.length} / {REBOOT_IDEAS.length}
+        </StatusBadge>
       </section>
 
       <div className={styles.tabs} role="tablist" aria-label="Reboot activities">
@@ -88,7 +149,7 @@ export function RebootPage() {
           onClick={() => setTab('ideas')}
         >
           <Sparkles size={15} aria-hidden="true" />
-          Ideas &amp; Timer
+          Discover
         </button>
         <button
           type="button"
@@ -125,14 +186,21 @@ export function RebootPage() {
       {tab === 'ideas' && (
         <div className={styles.twoCol}>
           <section className={styles.card} aria-label="Reboot idea generator">
-            <h3 className={styles.cardTitle}>Pick a Kind Break</h3>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+              <h3 className={styles.cardTitle}>Try This Right Now</h3>
+              <button type="button" className={styles.primaryBtn} onClick={handleShuffle}>
+                <Shuffle size={15} aria-hidden="true" />
+                Surprise Me
+              </button>
+            </div>
+
             <div className={styles.chipRow} role="group" aria-label="Filter ideas by category">
               <button
                 type="button"
                 className={`${styles.chip} ${category === 'All' ? styles.chipActive : ''}`}
                 onClick={() => {
                   setCategory('All');
-                  setIdeaIndex(0);
+                  setSelectedIdeaId(pickNextIdeaId(REBOOT_IDEAS, currentIdea?.id ?? null, doneSet));
                 }}
               >
                 All
@@ -144,7 +212,8 @@ export function RebootPage() {
                   className={`${styles.chip} ${category === item ? styles.chipActive : ''}`}
                   onClick={() => {
                     setCategory(item);
-                    setIdeaIndex(0);
+                    const matches = REBOOT_IDEAS.filter((i) => i.category === item);
+                    setSelectedIdeaId(matches[0]?.id ?? null);
                   }}
                 >
                   {item}
@@ -154,30 +223,110 @@ export function RebootPage() {
 
             {currentIdea && (
               <article className={styles.ideaSpot}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
-                  <StatusBadge tone="warning">{currentIdea.category}</StatusBadge>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
+                    <StatusBadge tone="warning">{currentIdea.category}</StatusBadge>
+                    {isDone && <StatusBadge tone="success">Tried!</StatusBadge>}
+                  </div>
                   <span className={styles.hint}>~{currentIdea.minutes} min</span>
                 </div>
+
                 <h4 className={styles.ideaTitle}>{currentIdea.title}</h4>
-                <p className={styles.ideaPrompt}>{currentIdea.prompt}</p>
+                <p className={styles.ideaPrompt}>{currentIdea.hook}</p>
+
+                <ol className={styles.stepList}>
+                  {currentIdea.steps.map((step, idx) => (
+                    <li key={idx}>{step}</li>
+                  ))}
+                </ol>
+
+                {currentIdea.resources.length > 0 && (
+                  <div className={styles.resourceSection}>
+                    <span className={styles.resourceLabel}>Free Resources to Explore</span>
+                    <div className={styles.resourceList}>
+                      {currentIdea.resources.map((res) => {
+                        const safeHref = safeExternalHref(res.url);
+                        if (!safeHref) return null;
+                        return (
+                          <a
+                            key={res.url}
+                            href={safeHref}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className={styles.resourceLink}
+                          >
+                            <div>
+                              <div className={styles.resourceTitle}>{res.label}</div>
+                              <div className={styles.resourceNote}>{res.note}</div>
+                            </div>
+                            <ExternalLink size={15} aria-hidden="true" />
+                          </a>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </article>
             )}
 
-            <div className={styles.buttonRow}>
-              <button type="button" className={styles.primaryBtn} onClick={handleShuffle}>
-                <Shuffle size={15} aria-hidden="true" />
-                Shuffle Idea
-              </button>
-              {currentIdea && (
+            {currentIdea && (
+              <div className={styles.buttonRow}>
+                {currentIdea.inAppAction && (
+                  <button
+                    type="button"
+                    className={styles.primaryBtn}
+                    onClick={() => setTab(currentIdea.inAppAction!.tab)}
+                  >
+                    {currentIdea.inAppAction.label}
+                  </button>
+                )}
+
                 <button
                   type="button"
                   className={styles.secondaryBtn}
                   onClick={() => applyMinutes(currentIdea.minutes)}
                 >
-                  Set Timer ({currentIdea.minutes}m)
+                  Set {currentIdea.minutes}m Timer
                 </button>
-              )}
-            </div>
+
+                <button
+                  type="button"
+                  className={styles.secondaryBtn}
+                  onClick={() => handleToggleSave(currentIdea.id)}
+                >
+                  <Bookmark size={15} aria-hidden="true" />
+                  {isSaved ? 'Saved' : 'Save for Later'}
+                </button>
+
+                <button
+                  type="button"
+                  className={styles.secondaryBtn}
+                  onClick={() => handleToggleDone(currentIdea.id)}
+                >
+                  <Check size={15} aria-hidden="true" />
+                  {isDone ? 'Mark Unexplored' : 'Did It!'}
+                </button>
+              </div>
+            )}
+
+            {savedIdeas.length > 0 && (
+              <div className={styles.savedList}>
+                <span className={styles.resourceLabel}>Saved to Try Later ({savedIdeas.length})</span>
+                {savedIdeas.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={styles.savedBtn}
+                    onClick={() => {
+                      setCategory('All');
+                      setSelectedIdeaId(item.id);
+                    }}
+                  >
+                    <strong>{item.category}:</strong> {item.title}
+                  </button>
+                ))}
+              </div>
+            )}
           </section>
 
           <section className={styles.card} aria-label="Focus timer">
