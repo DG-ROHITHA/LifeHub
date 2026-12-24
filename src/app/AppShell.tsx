@@ -90,9 +90,9 @@ export function AppShell({ children }: { children: ReactNode }) {
         </nav>
 
         <div className={styles.sidebarFooter}>
-          <span className={styles.sidebarFooterTitle}>Milestone 9 Complete</span>
+          <span className={styles.sidebarFooterTitle}>LifeHub v1.0 · Offline Ready</span>
           <span className={styles.sidebarFooterText}>
-            Library, Books, News &amp; TTS live offline-first. Zero tracking.
+            PWA &amp; Capacitor Android ready. Zero backend and zero tracking.
           </span>
         </div>
       </aside>
